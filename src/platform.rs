@@ -94,15 +94,84 @@ pub fn shutdown() {
 pub fn cancel_shutdown() {
     let _ = quiet(Command::new("shutdown").arg("/a")).spawn();
 }
-pub fn dial(entry: &str, user: &str, pass: &str) {
-    if !entry.is_empty() {
+/// Dials until connected; `tries` 0 = keep trying.
+pub fn dial(entry: &str, user: &str, pass: &str, tries: u32, wait: u64) {
+    if entry.is_empty() {
+        return;
+    }
+    let mut n = 0;
+    loop {
         let mut c = Command::new("rasdial");
         c.arg(entry);
         if !user.is_empty() {
             c.arg(user).arg(pass);
         }
-        let _ = quiet(&mut c).status();
+        n += 1;
+        if quiet(&mut c).status().map(|s| s.success()).unwrap_or(true) || n == tries {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(wait.max(1)));
     }
+}
+/// Names of the dial-up and VPN entries in Windows.
+pub fn dial_entries() -> Vec<String> {
+    static E: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    E.get_or_init(|| {
+        let p = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Network\Connections\Pbk\rasphone.pbk");
+        let t = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
+        t.lines().filter_map(|l| l.trim().strip_prefix('[')?.strip_suffix(']').map(String::from)).collect()
+    })
+    .clone()
+}
+/// The proxy set in Windows, when one is switched on.
+pub fn system_proxy() -> Option<(String, u16)> {
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    let get = |v: &str| -> Option<String> {
+        let o = quiet(Command::new("reg").args(["query", key, "/v", v])).output().ok()?;
+        String::from_utf8_lossy(&o.stdout).lines().find(|l| l.contains(v))?.split_whitespace().last().map(String::from)
+    };
+    if get("ProxyEnable")? != "0x1" {
+        return None;
+    }
+    let s = get("ProxyServer")?;
+    let one = s.split(';').find_map(|x| x.strip_prefix("http=")).unwrap_or(s.split(';').next()?).to_string();
+    let one = one.rsplit('/').next()?;
+    let (h, p) = one.rsplit_once(':')?;
+    Some((h.into(), p.parse().ok()?))
+}
+/// Asks an automatic configuration script which proxy to use for an address.
+#[cfg(windows)]
+pub fn script_proxy(script: &str, url: &str) -> Option<String> {
+    use windows_sys::Win32::{Foundation::GlobalFree, Networking::WinHttp::*};
+    unsafe {
+        let agent = wide("PDM");
+        let s = WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_NO_PROXY, std::ptr::null(), std::ptr::null(), 0);
+        if s.is_null() {
+            return None;
+        }
+        let (sw, uw) = (wide(script), wide(url));
+        let mut o: WINHTTP_AUTOPROXY_OPTIONS = std::mem::zeroed();
+        o.dwFlags = WINHTTP_AUTOPROXY_CONFIG_URL;
+        o.lpszAutoConfigUrl = sw.as_ptr();
+        let mut i: WINHTTP_PROXY_INFO = std::mem::zeroed();
+        let ok = WinHttpGetProxyForUrl(s, uw.as_ptr(), &mut o, &mut i);
+        let mut out = None;
+        if ok != 0 && !i.lpszProxy.is_null() {
+            let n = (0..).take_while(|k| *i.lpszProxy.add(*k) != 0).count();
+            let t = String::from_utf16_lossy(std::slice::from_raw_parts(i.lpszProxy, n));
+            out = t.split([';', ' ']).find(|x| !x.is_empty()).map(|x| if x.contains("://") { x.into() } else { format!("http://{x}") });
+        }
+        if ok != 0 {
+            GlobalFree(i.lpszProxy as _);
+            GlobalFree(i.lpszProxyBypass as _);
+        }
+        WinHttpCloseHandle(s);
+        out
+    }
+}
+#[cfg(not(windows))]
+pub fn script_proxy(_: &str, _: &str) -> Option<String> {
+    None
 }
 pub fn hang_up() {
     let _ = quiet(Command::new("rasdial").arg("/disconnect")).spawn();

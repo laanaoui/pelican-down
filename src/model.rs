@@ -143,6 +143,8 @@ pub struct Category {
     pub exts: String,
     pub sites: String,
     pub dir: PathBuf,
+    #[serde(default)]
+    pub remember: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -157,6 +159,7 @@ pub enum ProxyMode {
     None,
     System,
     Manual,
+    Script,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -214,6 +217,22 @@ pub struct Options {
     pub link_menu: bool,
     pub panels: bool,
     pub history: Vec<String>,
+    pub skip_addrs: String,
+    pub quota_warn: bool,
+    pub queue_panel: bool,
+    pub ignore_modified: bool,
+    pub dup_link: u8,
+    pub proxy_retry: bool,
+    pub proxy_script: String,
+    pub proxy_http: bool,
+    pub proxy_https: bool,
+    pub ftp_pasv: bool,
+    pub dial_on: bool,
+    pub dial_save: bool,
+    pub redial: u32,
+    pub redial_wait: u64,
+    pub sound_start: String,
+    pub sound_start_on: bool,
     pub big_toolbar: bool,
     pub show_categories: bool,
     pub drop_target: bool,
@@ -222,11 +241,11 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         let d = downloads_dir();
-        let c = |n: &str, e: &str| Category { name: n.into(), exts: e.into(), sites: String::new(), dir: d.join(n) };
+        let c = |n: &str, e: &str| Category { name: n.into(), exts: e.into(), sites: String::new(), dir: d.join(n), remember: false };
         Options {
             run_at_startup: false, browser_capture: true, clipboard: false, close_to_tray: true,
-            auto_exts: "3gp 7z aac ace aif apk arj asf avi bin bz2 exe flv gz gzip img iso lzh m4a m4v mkv mov mp3 mp4 mpa mpe mpeg mpg msi msu ogg ogv pdf plj pps ppt pptx qt ra rar rm rmvb sea sit sitx tar tif tiff wav webm wma wmv z zip docx xlsx m3u8".into(),
-            skip_sites: String::new(), max_conn: 8, conn_exceptions: String::new(), quota_on: false, quota_mb: 200,
+            auto_exts: "3GP 7Z AAC ACE AIF APK ARJ ASF AVI BIN BZ2 EXE GZ GZIP IMG ISO LZH M4A M4V MKV MOV MP3 MP4 MPA MPE MPEG MPG MSI MSU OGG OGV PDF PLJ PPS PPT QT R0* R1* RA RAR RM RMVB SEA SIT SITX TAR TIF TIFF WAV WMA WMV Z ZIP".into(),
+            skip_sites: "*.update.microsoft.com download.windowsupdate.com *.download.windowsupdate.com".into(), max_conn: 8, conn_exceptions: String::new(), quota_on: false, quota_mb: 200,
             quota_hours: 5, temp: platform::data_dir().join("temp"), show_info: true, show_progress: true,
             progress_minimized: false, show_complete: true, server_time: false, duplicate: 0,
             timeout: 30, retries: 20, virus_exe: String::new(), virus_args: String::new(),
@@ -238,7 +257,9 @@ impl Default for Options {
             sound_done: String::new(), sound_done_on: false, sound_fail: String::new(), sound_fail_on: false,
             sound_queue: String::new(), sound_queue_on: false, speed_on: false, speed_kb: 512, dark: true, font: 12.0, cols: [true; 8],
             browsers: ["Google Chrome", "Microsoft Edge", "Opera", "Other Chromium browsers"].iter().map(|b| (b.to_string(), true)).collect(),
-            prevent_key: "Alt".into(), force_key: "Ctrl".into(), link_menu: true, panels: true, history: vec![],
+            prevent_key: "Alt".into(), force_key: "Ctrl".into(), link_menu: true, panels: true, history: vec![], skip_addrs: String::new(), quota_warn: true, queue_panel: true, ignore_modified: false,
+            dup_link: 0, proxy_retry: true, proxy_script: String::new(), proxy_http: true, proxy_https: true, ftp_pasv: true,
+            dial_on: false, dial_save: false, redial: 1, redial_wait: 30, sound_start: String::new(), sound_start_on: false,
             big_toolbar: true, show_categories: true, drop_target: false,
             categories: vec![
                 c("Compressed", "zip rar r0* r1* arj gz sit sitx sea ace bz2 7z tar xz"),
@@ -246,7 +267,7 @@ impl Default for Options {
                 c("Music", "mp3 wav wma mpa ram ra aac aif m4a ogg flac opus"),
                 c("Programs", "exe msi msu apk appx"),
                 c("Video", "avi mpg mpe mpeg asf wmv mov qt rm mp4 flv m4v webm ogv ogg mkv 3gp ts m3u8"),
-                Category { name: "General".into(), exts: String::new(), sites: String::new(), dir: d },
+                Category { name: "General".into(), exts: String::new(), sites: String::new(), dir: d, remember: false },
             ],
         }
     }
@@ -396,6 +417,13 @@ pub fn ext_in(name: &str, list: &str) -> bool {
             }
         })
 }
+/// True when an address matches one of the lines; `*` stands for anything.
+pub fn addr_in(url: &str, list: &str) -> bool {
+    list.lines().map(str::trim).filter(|l| !l.is_empty()).any(|l| {
+        let re = l.split('*').map(regex::escape).collect::<Vec<_>>().join(".*");
+        regex::Regex::new(&format!("(?i)^{re}$")).is_ok_and(|r| r.is_match(url))
+    })
+}
 pub fn downloads_dir() -> PathBuf {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default();
     home.join("Downloads")
@@ -472,6 +500,10 @@ mod tests {
         assert_eq!(clean_name(".."), "download");
         assert_eq!(name_from_url("https://x.org/a/My%20file.zip?x=1"), "My file.zip");
         assert_eq!(name_from_url("https://x.org/%2e%2e%5cx.exe"), "x.exe");
+    }
+    #[test]
+    fn skipped_addresses() {
+        assert!(addr_in("http://a/x.zip", "http://a/*") && !addr_in("http://b/x", "http://a/*"));
     }
     #[test]
     fn categories() {

@@ -1,5 +1,5 @@
 //! Main window: menu, toolbar, categories, download list.
-use crate::chrome::{cat_icon, fonts, theme};
+use crate::chrome::{fonts, glyph, theme, ACCENT};
 use crate::dialogs::*;
 use crate::model::Options;
 use crate::engine::{Engine, Ev};
@@ -35,6 +35,7 @@ pub struct App {
     pub dialogs: Vec<Dialog>,
     pub sort: Option<(usize, bool)>,
     pub find: String,
+    pub filter: String,
     pub opts: Options,
     pub shot: Option<PathBuf>,
     pub embed: bool,
@@ -72,7 +73,7 @@ impl App {
             None
         };
         let mut a = App {
-            e, view: View::All, sel: BTreeSet::new(), anchor: None, dialogs: vec![], sort: None, find: String::new(),
+            e, view: View::All, sel: BTreeSet::new(), anchor: None, dialogs: vec![], sort: None, find: String::new(), filter: String::new(),
             opts, embed: shot.is_some(), shot, next_dialog: 1, hide_first: false, expanded: [0].into(), frames: 0, quitting: false,
             #[cfg(windows)]
             _tray: tray,
@@ -112,13 +113,16 @@ impl App {
             }
         }
     }
-    pub fn rows(&self) -> Vec<Item> {
+    /// Positions and ids of the listed downloads, in order. Nothing is copied.
+    fn ids(&self) -> Vec<(usize, u64)> {
         let s = self.e.state();
         let fin = |i: &Item| i.status == Status::Complete;
-        let mut v: Vec<Item> = s
+        let f = self.filter.trim().to_lowercase();
+        let mut v: Vec<(usize, &Item)> = s
             .items
             .iter()
-            .filter(|i| match &self.view {
+            .enumerate()
+            .filter(|(_, i)| match &self.view {
                 View::All => true,
                 View::Cat(c) => &i.category == c,
                 View::Unfinished => !fin(i),
@@ -129,24 +133,31 @@ impl App {
                 View::Queue(q) => i.queue.as_ref() == Some(q),
                 View::Grabs => false,
             })
-            .cloned()
+            .filter(|(_, i)| f.is_empty() || [&i.name, &i.url, &i.desc].iter().any(|t| t.to_lowercase().contains(&f)))
             .collect();
-        drop(s);
         if let Some((c, up)) = self.sort {
-            v.sort_by(|a, b| {
-                let o = match c {
-                    0 => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            if c == 0 {
+                v.sort_by_cached_key(|i| i.1.name.to_lowercase());
+            } else {
+                v.sort_by(|(_, a), (_, b)| match c {
                     1 => a.queue.cmp(&b.queue),
                     2 => a.size.cmp(&b.size),
                     3 => (a.status as u8, a.done).cmp(&(b.status as u8, b.done)),
                     6 => a.last_try.cmp(&b.last_try),
                     7 => a.desc.cmp(&b.desc),
                     _ => a.id.cmp(&b.id),
-                };
-                if up { o } else { o.reverse() }
-            });
+                });
+            }
+            if !up {
+                v.reverse();
+            }
         }
-        v
+        v.iter().map(|(k, i)| (*k, i.id)).collect()
+    }
+    pub fn rows(&self) -> Vec<Item> {
+        let ids = self.ids();
+        let s = self.e.state();
+        ids.iter().filter_map(|(at, _)| s.items.get(*at).cloned()).collect()
     }
     pub fn act(&mut self, a: Act) {
         let sel: Vec<u64> = self.sel.iter().copied().collect();
@@ -334,9 +345,29 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
+                for (t, n) in [
+                    ("Help contents", "Add URL takes a web address and splits the file into parts that arrive together. Double-click a download to see its details; right-click it for everything else. Drop links on the window, or paste them with Ctrl+V."),
+                    ("Scheduler and queues", "Put files in a queue from the right-click menu, then choose in Scheduler when the queue starts and stops and how many files it downloads at once. A synchronization queue checks its files for newer copies."),
+                    ("Grabber help", "Grabber reads a site page by page, lists the files of the kinds you choose and downloads the ones you tick. Save it as a project to run it again."),
+                    ("Tip of the day", "Type in the filter box to narrow the list by name, address or description. Click a column heading to sort by it."),
+                ] {
+                    item!(ui, t, { self.open(Kind::Note(n.into())) });
+                }
+                ui.separator();
                 item!(ui, "Set up the browser add-on", { self.open(Kind::Addon) });
                 item!(ui, "Cancel turning off the computer", { platform::cancel_shutdown() });
+                ui.separator();
+                item!(ui, "Tell a friend", { act = Some(Act::Tell) });
                 item!(ui, "About", { self.open(Kind::About) });
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(8.0);
+                ui.visuals_mut().widgets = ui.ctx().style().visuals.widgets.clone();
+                let w = (ui.available_width() - 8.0).clamp(40.0, 170.0);
+                let r = ui.add(TextEdit::singleline(&mut self.filter).hint_text("Filter downloads").desired_width(w).margin(Margin::symmetric(8, 2)));
+                if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+                    self.filter.clear();
+                }
             });
             if let Some(a) = act {
                 self.act(a);
@@ -358,7 +389,7 @@ impl App {
             }
             return;
         }
-        let rows = self.rows();
+        let rows = self.ids();
         let ctrl = ui.input(|i| i.modifiers.command);
         let shift = ui.input(|i| i.modifiers.shift);
         let mut click = None;
@@ -369,11 +400,12 @@ impl App {
         let mut menu: Option<(u64, MenuPick)> = None;
         let qs: Vec<String> = self.e.state().queues.iter().map(|q| q.name.clone()).collect();
         let cols: Vec<usize> = (0..8).filter(|c| self.opts.cols[*c]).collect();
-        let widths = [151.0, 19.0, 75.0, 65.0, 75.0, 95.0, 65.0, 100.0];
-        let row_h = (self.opts.font + 5.0).max(17.0);
-        let grid = ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(0.55);
+        let widths = [190.0, 24.0, 72.0, 92.0, 72.0, 88.0, 130.0, 100.0];
+        let row_h = (self.opts.font + 11.0).max(22.0);
+        let grid = ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(0.6);
         ScrollArea::horizontal().show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.visuals_mut().widgets.noninteractive.bg_stroke.color = grid.gamma_multiply(0.6);
             let mut tb = TableBuilder::new(ui).striped(false).resizable(true).sense(Sense::click()).auto_shrink(false);
             for c in &cols {
                 let last = Some(c) == cols.last();
@@ -399,16 +431,18 @@ impl App {
                 })
                 .body(|b| {
                     b.rows(row_h, rows.len(), |mut row| {
-                        let i = &rows[row.index()];
+                        let (at, id) = rows[row.index()];
+                        let Some(i) = self.e.state().items.get(at).filter(|x| x.id == id).cloned() else { return };
+                        let i = &i;
                         let on = self.sel.contains(&i.id);
                         row.set_selected(on);
                         let job = self.e.job(i.id);
                         let speed = job.as_ref().map(|j| j.speed.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(0);
+                        let hls = job.as_ref().and_then(|j| j.live.lock().unwrap().hls);
                         for k in &cols {
                             row.col(|ui| {
                                 let r = ui.max_rect();
                                 ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, grid));
-                                let hls = job.as_ref().and_then(|j| j.live.lock().unwrap().hls);
                                 let text = match *k {
                                     0 => i.name.clone(),
                                     2 => i.size.map(fmt_size).unwrap_or_default(),
@@ -433,12 +467,24 @@ impl App {
                                 };
                                 let mut x = r.left() + 6.0;
                                 if *k == 0 {
-                                    cat_icon(ui.painter(), Rect::from_min_size(pos2(r.left() + 4.0, r.center().y - 8.0), vec2(16.0, 16.0)), &i.category);
-                                    x = r.left() + 22.0;
+                                    glyph(ui.painter(), Rect::from_min_size(pos2(r.left() + 6.0, r.center().y - 8.0), vec2(16.0, 16.0)), &i.category, ui.visuals().text_color());
+                                    x = r.left() + 28.0;
                                 } else if *k == 1 && i.queue.is_some() {
-                                    ui.painter().rect_filled(Rect::from_center_size(r.center(), vec2(9.0, 7.0)), 1.0, Color32::from_rgb(230, 180, 70));
+                                    glyph(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), "Queue", ui.visuals().weak_text_color());
                                 }
-                                let col = if on { Color32::WHITE } else { ui.visuals().text_color() };
+                                let mut col = ui.visuals().text_color();
+                                if *k == 3 && i.status == Status::Error {
+                                    col = if ui.visuals().dark_mode { Color32::from_rgb(255, 140, 130) } else { Color32::from_rgb(180, 35, 24) };
+                                }
+                                if *k == 3 && i.status != Status::Complete {
+                                    let part = i.percent().or(hls.map(|(a, n)| a as f32 / n.max(1) as f32)).unwrap_or(0.0).clamp(0.0, 1.0);
+                                    if part > 0.0 {
+                                        let full = Rect::from_min_max(pos2(r.left() + 6.0, r.bottom() - 4.5), pos2(r.right() - 8.0, r.bottom() - 2.5));
+                                        ui.painter().rect_filled(full, 1.0, grid);
+                                        let c = if job.is_some() { ACCENT } else { ui.visuals().weak_text_color() };
+                                        ui.painter().rect_filled(full.with_max_x(full.left() + full.width() * part), 1.0, c);
+                                    }
+                                }
                                 let mut lj = text::LayoutJob::single_section(text, TextFormat::simple(TextStyle::Body.resolve(ui.style()), col));
                                 lj.wrap = text::TextWrapping::truncate_at_width((r.right() - x - 2.0).max(1.0));
                                 let g = ui.fonts(|f| f.layout_job(lj));
@@ -499,10 +545,10 @@ impl App {
             self.sort = Some(s);
         }
         if let Some(id) = click {
-            let pos = |x| rows.iter().position(|r| r.id == x);
+            let pos = |x| rows.iter().position(|r| r.1 == x);
             if shift {
                 if let (Some(a), Some(b)) = (self.anchor.and_then(pos), pos(id)) {
-                    self.sel = rows[a.min(b)..=a.max(b)].iter().map(|r| r.id).collect();
+                    self.sel = rows[a.min(b)..=a.max(b)].iter().map(|r| r.1).collect();
                 }
             } else if ctrl {
                 if !self.sel.remove(&id) {
@@ -691,7 +737,7 @@ impl eframe::App for App {
                 self.act(Act::Delete);
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::A)) {
-                self.sel = self.rows().iter().map(|r| r.id).collect();
+                self.sel = self.ids().iter().map(|r| r.1).collect();
             }
             if ctx.input(|i| i.key_pressed(Key::F3)) {
                 self.find_next();
@@ -711,15 +757,13 @@ impl eframe::App for App {
         }
         let bar = ctx.style().visuals.panel_fill;
         let plain = |m: Margin| Frame::NONE.fill(bar).inner_margin(m);
-        TopBottomPanel::top("menu").frame(plain(Margin::symmetric(2, 0))).show_separator_line(false).exact_height(20.0).show(ctx, |ui| self.menu(ui));
-        TopBottomPanel::top("tools").frame(plain(Margin { left: 0, right: 0, top: 1, bottom: 2 })).show(ctx, |ui| self.toolbar(ui));
-        TopBottomPanel::bottom("pad").frame(plain(Margin::ZERO)).show_separator_line(false).exact_height(6.0).show(ctx, |_| {});
+        TopBottomPanel::top("menu").frame(plain(Margin { left: 4, right: 0, top: 3, bottom: 0 })).show_separator_line(false).exact_height(29.0).show(ctx, |ui| self.menu(ui));
+        TopBottomPanel::top("tools").frame(plain(Margin { left: 0, right: 0, top: 1, bottom: 3 })).show(ctx, |ui| self.toolbar(ui));
         if self.opts.show_categories {
-            SidePanel::left("cats").frame(plain(Margin { left: 7, right: 3, top: 0, bottom: 0 })).show_separator_line(false).default_width(151.0).width_range(90.0..=400.0).show(ctx, |ui| self.tree(ui));
+            SidePanel::left("cats").frame(plain(Margin { left: 6, right: 6, top: 8, bottom: 6 })).default_width(166.0).width_range(90.0..=400.0).show(ctx, |ui| self.tree(ui));
         }
-        CentralPanel::default().frame(plain(Margin { left: 3, right: 10, top: 0, bottom: 0 })).show(ctx, |ui| {
-            let st = Stroke::new(1.0_f32, Color32::from_gray(170));
-            Frame::NONE.fill(ui.visuals().extreme_bg_color).stroke(st).show(ui, |ui| self.list(ui));
+        CentralPanel::default().frame(Frame::NONE.fill(ctx.style().visuals.extreme_bg_color)).show(ctx, |ui| {
+            self.list(ui);
         });
         self.show_dialogs(ctx);
         if self.opts.drop_target && !self.embed {

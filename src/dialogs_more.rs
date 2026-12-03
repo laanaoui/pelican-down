@@ -1,7 +1,5 @@
 //! Batch, properties, options, scheduler, grabber and drop target windows.
 use super::*;
-use crate::model::Options;
-use crate::ui::move_in_queue;
 use std::path::Path;
 
 impl App {
@@ -118,7 +116,11 @@ impl App {
         if d.queue.is_empty() {
             d.queue = qs[1].clone();
         }
-        combo(ui, "lq", "Add to queue", &mut d.queue, &qs);
+        if self.opts.queue_panel {
+            combo(ui, "lq", "Add to queue", &mut d.queue, &qs);
+        } else {
+            d.queue = NO_QUEUE.into();
+        }
         ui.horizontal(|ui| {
             if ui.button("Check all").clicked() {
                 d.rows.iter_mut().for_each(|r| r.1 = true);
@@ -231,367 +233,6 @@ impl App {
             }
         });
         keep
-    }
-
-    pub(super) fn options(&mut self, ui: &mut Ui, d: &mut OptD) -> bool {
-        two_rows(ui, &mut d.tab);
-        ui.add_space(8.0);
-        let o = &mut d.o;
-        match d.tab {
-            0 => {
-                ui.horizontal(|ui| {
-                    ui.add_space((ui.available_width() - 165.0).max(0.0));
-                    ui.label("Browser/System Integration");
-                });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut o.browser_capture, "Browser integration is enabled");
-                    if ui.button("Set up...").clicked() {
-                        self.open(Kind::Addon);
-                    }
-                });
-                ui.checkbox(&mut o.run_at_startup, "Launch Parallel Download Manager on startup");
-                ui.checkbox(&mut o.clipboard, "Automatically start downloading of URLs placed to clipboard");
-                ui.checkbox(&mut o.close_to_tray, "Keep running beside the clock when the window is closed");
-                ui.add_space(6.0);
-                ui.label("Capture downloads from the following browsers:");
-                Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    for b in &mut o.browsers {
-                        ui.checkbox(&mut b.1, b.0.as_str());
-                    }
-                });
-                let all: Vec<String> = ["Alt", "Ctrl", "Shift", "None"].iter().map(|s| s.to_string()).collect();
-                ui.label("Keys to hold while clicking a link");
-                combo(ui, "pk", "Prevent download", &mut o.prevent_key, &all);
-                combo(ui, "fk", "Force download", &mut o.force_key, &all);
-                ui.checkbox(&mut o.link_menu, "Show items in the browser's right-click menu");
-                ui.checkbox(&mut o.panels, "Show download panels over videos");
-                field(ui, "Browser identity", &mut o.user_agent);
-            }
-            1 => {
-                ui.label("Automatically start downloading these file types");
-                ui.add(TextEdit::multiline(&mut o.auto_exts).desired_rows(6).desired_width(f32::INFINITY));
-                ui.label("Don't start downloading automatically from these sites");
-                ui.add(TextEdit::multiline(&mut o.skip_sites).desired_rows(4).desired_width(f32::INFINITY));
-                if ui.button("Default").clicked() {
-                    o.auto_exts = Options::default().auto_exts;
-                }
-            }
-            2 => {
-                let names: Vec<String> = o.categories.iter().map(|c| c.name.clone()).collect();
-                let mut cur = names.get(d.cat).cloned().unwrap_or_default();
-                if combo(ui, "oc", "Category", &mut cur, &names) {
-                    d.cat = names.iter().position(|n| *n == cur).unwrap_or(0);
-                }
-                let mut gone = false;
-                if let Some(c) = o.categories.get_mut(d.cat) {
-                    field(ui, "File types", &mut c.exts);
-                    field(ui, "Only from sites", &mut c.sites);
-                    path_field(ui, "Folder", &mut c.dir);
-                    gone = c.name != "General" && ui.button("Delete this category").clicked();
-                }
-                if gone {
-                    o.categories.remove(d.cat);
-                    d.cat = 0;
-                }
-                ui.horizontal(|ui| {
-                    ui.add(TextEdit::singleline(&mut d.newcat).hint_text("New category").desired_width(160.0));
-                    let ok = !d.newcat.trim().is_empty() && !names.contains(&d.newcat);
-                    if ui.add_enabled(ok, Button::new("Add category")).clicked() {
-                        let n = std::mem::take(&mut d.newcat);
-                        let dir = downloads_dir().join(clean_name(&n));
-                        o.categories.insert(0, Category { name: n, exts: String::new(), sites: String::new(), dir });
-                        d.cat = 0;
-                    }
-                });
-                ui.separator();
-                path_field(ui, "Temporary folder", &mut o.temp);
-                ui.weak("Finish or remove unfinished downloads before changing the temporary folder.");
-                ui.checkbox(&mut o.server_time, "Set the file's date as given by the server");
-                ui.horizontal(|ui| {
-                    ui.label("If the file already exists:");
-                    ui.radio_value(&mut o.duplicate, 0, "Add a number");
-                    ui.radio_value(&mut o.duplicate, 1, "Overwrite");
-                });
-            }
-            3 => {
-                ui.checkbox(&mut o.show_info, "Show the start window before downloading");
-                ui.checkbox(&mut o.show_progress, "Show the progress window");
-                ui.checkbox(&mut o.progress_minimized, "Open the progress window in the background");
-                ui.checkbox(&mut o.show_complete, "Show the download complete window");
-                ui.separator();
-                ui.label("Virus checking");
-                file_field(ui, "Scanner program", &mut o.virus_exe);
-                field(ui, "Parameters", &mut o.virus_args);
-                field(ui, "File types", &mut o.virus_exts);
-            }
-            4 => {
-                ui.horizontal(|ui| {
-                    ui.label("Default maximum connections per download");
-                    ComboBox::from_id_salt("mc").selected_text(o.max_conn.to_string()).width(60.0).show_ui(ui, |ui| {
-                        for n in [1, 2, 4, 8, 16, 24, 32] {
-                            ui.selectable_value(&mut o.max_conn, n, n.to_string());
-                        }
-                    });
-                });
-                ui.label("Exceptions, one per line: site and number of connections");
-                ui.add(TextEdit::multiline(&mut o.conn_exceptions).hint_text("example.com 2").desired_rows(4).desired_width(f32::INFINITY));
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut o.quota_on, "Download no more than");
-                    ui.add(DragValue::new(&mut o.quota_mb).range(1..=10_000_000));
-                    ui.label("MB every");
-                    ui.add(DragValue::new(&mut o.quota_hours).range(1..=720));
-                    ui.label("hours");
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Wait for an answer");
-                    ui.add(DragValue::new(&mut o.timeout).range(5..=600));
-                    ui.label("seconds, tries in a row");
-                    ui.add(DragValue::new(&mut o.retries).range(0..=1000));
-                });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut o.speed_on, "Limit total speed to");
-                    ui.add(DragValue::new(&mut o.speed_kb).range(1..=10_000_000));
-                    ui.label("KB/sec");
-                });
-            }
-            5 => {
-                ui.radio_value(&mut o.proxy, ProxyMode::None, "No proxy");
-                ui.radio_value(&mut o.proxy, ProxyMode::System, "Use system settings");
-                ui.radio_value(&mut o.proxy, ProxyMode::Manual, "Set up a proxy or socks by hand");
-                ui.add_enabled_ui(o.proxy == ProxyMode::Manual, |ui| {
-                    let all: Vec<String> = ["http", "https", "socks4", "socks5", "socks5h"].iter().map(|s| s.to_string()).collect();
-                    combo(ui, "pt", "Type", &mut o.proxy_type, &all);
-                    field(ui, "Address", &mut o.proxy_host);
-                    ui.horizontal(|ui| {
-                        ui.add_sized([110.0, 20.0], Label::new("Port"));
-                        ui.add(DragValue::new(&mut o.proxy_port));
-                    });
-                    field(ui, "User name", &mut o.proxy_user);
-                    secret(ui, "Password", &mut o.proxy_pass.0);
-                    field(ui, "Not for sites", &mut o.proxy_skip);
-                });
-            }
-            6 => {
-                let mut del = None;
-                for (k, l) in o.logins.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.label(format!("{}   -   {}", l.site, l.user));
-                        if ui.small_button("Remove").clicked() {
-                            del = Some(k);
-                        }
-                    });
-                }
-                if let Some(k) = del {
-                    o.logins.remove(k);
-                }
-                ui.separator();
-                field(ui, "Site", &mut d.login.site);
-                field(ui, "User name", &mut d.login.user);
-                secret(ui, "Password", &mut d.login.pass.0);
-                if ui.add_enabled(!d.login.site.trim().is_empty(), Button::new("Add")).clicked() {
-                    o.logins.push(std::mem::take(&mut d.login));
-                }
-                ui.weak("Passwords are kept encrypted for your Windows account.");
-            }
-            7 => {
-                ui.label("Connect with this Windows dial-up or VPN entry before a queue starts (leave empty for none)");
-                field(ui, "Entry name", &mut o.dial_entry);
-                field(ui, "User name", &mut o.dial_user);
-                secret(ui, "Password", &mut o.dial_pass.0);
-                if ui.button("Connect now").clicked() {
-                    let (a, b, c) = (o.dial_entry.clone(), o.dial_user.clone(), o.dial_pass.0.clone());
-                    std::thread::spawn(move || platform::dial(&a, &b, &c));
-                }
-            }
-            _ => {
-                for (on, f, t) in [
-                    (&mut o.sound_done_on, &mut o.sound_done, "Download complete"),
-                    (&mut o.sound_fail_on, &mut o.sound_fail, "Download failed"),
-                    (&mut o.sound_queue_on, &mut o.sound_queue, "Queue finished"),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.checkbox(on, t);
-                        if ui.small_button("Play").clicked() {
-                            let f = f.clone();
-                            std::thread::spawn(move || platform::sound(&f));
-                        }
-                    });
-                    file_field(ui, "Sound (.wav)", f);
-                }
-                ui.weak("Without a file the Windows sound is played.");
-            }
-        }
-        ui.add_space(8.0);
-        let mut keep = true;
-        ui.horizontal(|ui| {
-            ui.add_space((ui.available_width() - 250.0).max(0.0));
-            if ui.add(Button::new("OK").min_size(vec2(73.0, 20.0))).clicked() {
-                let mut o = d.o.clone();
-                // things changed outside this window meanwhile
-                o.dark = self.opts.dark;
-                o.font = self.opts.font;
-                o.cols = self.opts.cols;
-                o.history = self.opts.history.clone();
-                o.drop_target = self.opts.drop_target;
-                o.big_toolbar = self.opts.big_toolbar;
-                o.show_categories = self.opts.show_categories;
-                self.set_opts(o);
-                keep = false;
-            }
-            if ui.add(Button::new("Cancel").min_size(vec2(73.0, 20.0))).clicked() {
-                keep = false;
-            }
-            if ui.add(Button::new("Help").min_size(vec2(73.0, 20.0))).clicked() {
-                self.open(Kind::Note("Changes apply when you press OK. Point at a toolbar button in the main window to see what it does.".into()));
-            }
-        });
-        keep
-    }
-
-    pub(super) fn scheduler(&mut self, ui: &mut Ui, d: &mut SchedD) -> bool {
-        let mut keep = true;
-        d.sel = d.sel.min(d.qs.len() - 1);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(180.0);
-                ui.label("Queues");
-                for k in 0..d.qs.len() {
-                    ui.selectable_value(&mut d.sel, k, d.qs[k].name.clone());
-                }
-                ui.separator();
-                ui.add(TextEdit::singleline(&mut d.newq).hint_text("New queue name").desired_width(170.0));
-                ui.horizontal(|ui| {
-                    let ok = !d.newq.trim().is_empty() && !d.qs.iter().any(|q| q.name == d.newq);
-                    if ui.add_enabled(ok, Button::new("New queue")).clicked() {
-                        d.qs.push(Queue { name: std::mem::take(&mut d.newq), ..Default::default() });
-                        d.sel = d.qs.len() - 1;
-                    }
-                    if ui.add_enabled(d.sel > 1, Button::new("Delete")).clicked() {
-                        d.removed.push(d.qs.remove(d.sel).name);
-                        d.sel = 0;
-                    }
-                });
-            });
-            ui.separator();
-            ui.vertical(|ui| {
-                let q = &mut d.qs[d.sel];
-                ui.heading(&q.name);
-                tabs(ui, &mut d.tab, &["Schedule", "Files in the queue"]);
-                if d.tab == 0 {
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut q.sync, false, "One-time downloading");
-                        ui.radio_value(&mut q.sync, true, "Periodic synchronization");
-                    });
-                    ui.checkbox(&mut q.sched, "Use the schedule below");
-                    ui.add_enabled_ui(q.sched, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut q.start_on, "Start download at");
-                            time_field(ui, "t1", &mut q.start);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.radio_value(&mut q.daily, true, "Daily");
-                            ui.radio_value(&mut q.daily, false, "Once at (year-month-day)");
-                            ui.add_enabled(!q.daily, TextEdit::singleline(&mut q.once).desired_width(90.0));
-                        });
-                        ui.add_enabled_ui(q.daily, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                for (k, n) in ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].iter().enumerate() {
-                                    ui.checkbox(&mut q.days[k], *n);
-                                }
-                            });
-                        });
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut q.repeat_on, "Start again every");
-                            ui.add(DragValue::new(&mut q.repeat_hours).range(1..=168));
-                            ui.label("hours");
-                        });
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut q.stop_on, "Stop download at");
-                            time_field(ui, "t2", &mut q.stop);
-                        });
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Number of retries for each file if it fails");
-                        ui.add(DragValue::new(&mut q.retries).range(0..=1000));
-                    });
-                    ui.separator();
-                    ui.label("When done");
-                    file_field(ui, "Open this file", &mut q.open_file);
-                    ui.checkbox(&mut q.hangup, "Hang up the modem or VPN");
-                    ui.checkbox(&mut q.exit, "Exit the program");
-                    ui.checkbox(&mut q.shutdown, "Turn off the computer");
-                } else {
-                    ui.horizontal(|ui| {
-                        ui.label("Download");
-                        ui.add(DragValue::new(&mut q.max_active).range(1..=32));
-                        ui.label("files at the same time");
-                    });
-                    let name = q.name.clone();
-                    let files: Vec<Item> = self.e.state().items.iter().filter(|i| i.queue.as_ref() == Some(&name)).cloned().collect();
-                    if files.is_empty() {
-                        ui.weak("No files in this queue.");
-                    }
-                    for f in files {
-                        ui.horizontal(|ui| {
-                            if ui.small_button("▲").clicked() {
-                                move_in_queue(&mut self.e.state(), f.id, true);
-                            }
-                            if ui.small_button("▼").clicked() {
-                                move_in_queue(&mut self.e.state(), f.id, false);
-                            }
-                            if ui.small_button("×").on_hover_text("Take out of the queue").clicked() {
-                                if let Some(i) = self.e.state().item(f.id) {
-                                    i.queue = None;
-                                }
-                            }
-                            ui.label(format!("{}   {}", f.name, f.size.map(fmt_size).unwrap_or_default()));
-                        });
-                    }
-                }
-            });
-        });
-        ui.separator();
-        ui.horizontal(|ui| {
-            let name = d.qs[d.sel].name.clone();
-            if ui.button("Start now").clicked() {
-                self.apply_queues(d);
-                self.e.start_queue(&name);
-            }
-            if ui.button("Stop").clicked() {
-                self.e.stop_queue(&name);
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Close").clicked() {
-                    keep = false;
-                }
-                if ui.button("Apply").clicked() {
-                    self.apply_queues(d);
-                }
-            });
-        });
-        keep
-    }
-    fn apply_queues(&mut self, d: &mut SchedD) {
-        for r in &d.removed {
-            self.e.stop_queue(r);
-        }
-        let mut s = self.e.state();
-        for q in &mut d.qs {
-            if let Some(o) = s.queues.iter().find(|o| o.name == q.name) {
-                q.running = o.running;
-                q.last_run = o.last_run;
-            }
-        }
-        s.queues = d.qs.clone();
-        for i in &mut s.items {
-            if i.queue.as_ref().map(|q| d.removed.contains(q)).unwrap_or(false) {
-                i.queue = None;
-            }
-        }
-        d.removed.clear();
-        drop(s);
-        self.e.save();
     }
 
     pub(super) fn grab(&mut self, ui: &mut Ui, d: &mut GrabD) -> bool {
@@ -877,56 +518,28 @@ fn auth_box(ui: &mut Ui, auth: &mut bool, user: &mut String, pass: &mut String) 
         });
     });
 }
-/// The options window's two rows of tabs.
-fn two_rows(ui: &mut Ui, tab: &mut usize) {
-    let w = ui.available_width();
-    ui.spacing_mut().item_spacing.y = 0.0;
-    for row in [&[(5, "Proxy / Socks"), (6, "Sites Logins"), (7, "Dial Up / VPN"), (8, "Sounds")][..], &[(0, "General"), (1, "File types"), (2, "Save to"), (3, "Downloads"), (4, "Connection")][..]] {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for (k, t) in row {
-                let (r, resp) = ui.allocate_exact_size(vec2(w / row.len() as f32, 19.0), Sense::click());
-                let on = *tab == *k;
-                let fill = if on { ui.visuals().extreme_bg_color } else if resp.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { ui.visuals().panel_fill };
-                ui.painter().rect(r, 2.0, fill, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, *t, FontId::proportional(12.0), ui.visuals().text_color());
-                if resp.clicked() {
-                    *tab = *k;
-                }
-            }
-        });
-    }
-    ui.spacing_mut().item_spacing.y = 4.0;
-}
-/// Original abstract side picture: a globe of lines with drifting sheets.
+/// A quiet side panel: a page and the parts taken from it.
 fn side_art(p: &Painter, r: Rect) {
-    let p = p.with_clip_rect(r);
-    for y in 0..r.height() as i32 {
-        let t = y as f32 / r.height();
-        let c = Color32::from_rgb((20.0 + 60.0 * t) as u8, (30.0 + 80.0 * t) as u8, (110.0 + 90.0 * t) as u8);
-        p.hline(r.x_range(), r.top() + y as f32 + 0.5, Stroke::new(1.0_f32, c));
+    p.rect_filled(r, 8.0, crate::chrome::ACCENT);
+    let st = Stroke::new(1.5_f32, Color32::from_white_alpha(200));
+    let a = r.center() + vec2(0.0, -34.0);
+    p.rect_stroke(Rect::from_center_size(a, vec2(44.0, 56.0)), 4.0, st, StrokeKind::Middle);
+    for y in [-14.0, -4.0, 6.0] {
+        p.hline(a.x - 12.0..=a.x + 12.0, a.y + y, st);
     }
-    let c = r.min + vec2(90.0, 80.0);
-    let l = Stroke::new(1.0_f32, Color32::from_white_alpha(150));
-    p.circle_filled(c, 58.0, Color32::from_white_alpha(60));
-    for k in 1..5 {
-        p.add(Shape::ellipse_stroke(c, vec2(58.0 * (k as f32 / 4.0), 58.0), l));
-        p.add(Shape::ellipse_stroke(c, vec2(58.0, 58.0 * (k as f32 / 4.0)), l));
+    for x in [-34.0, 0.0, 34.0] {
+        let b = r.center() + vec2(x, 48.0);
+        p.line_segment([a + vec2(0.0, 28.0), b + vec2(0.0, -11.0)], st);
+        p.rect_stroke(Rect::from_center_size(b, vec2(22.0, 22.0)), 4.0, st, StrokeKind::Middle);
     }
-    for k in 0..9usize {
-        let t = k as f32 * 0.6;
-        let q = r.min + vec2(20.0 + t * 18.0, 165.0 + (t * 1.7).sin() * 30.0 + k as f32 * 4.0);
-        p.rect_filled(Rect::from_center_size(q, vec2(15.0, 18.0)), 2.0, [Color32::from_rgb(250, 215, 110), Color32::WHITE, Color32::from_rgb(120, 200, 230)][k % 3]);
-    }
-}
-impl App {
+}impl App {
     pub(super) fn grab_title(&self, k: &Kind) -> String {
         let s = if let Kind::Grab(g) = k { g.step } else { 0 };
         format!("Site Grabber. Step {} --- {}", s + 1, ["Set start page", "Set where to save", "Set what to look for", "Files found"][s])
     }
 }
 
-fn time_field(ui: &mut Ui, id: &str, s: &mut String) {
+pub(super) fn time_field(ui: &mut Ui, id: &str, s: &mut String) {
     let (mut h, mut m) = s.split_once(':').map(|(a, b)| (a.parse().unwrap_or(0u32), b.parse().unwrap_or(0u32))).unwrap_or((0, 0));
     ui.push_id(id, |ui| {
         ui.horizontal(|ui| {
@@ -943,6 +556,7 @@ fn time_field(ui: &mut Ui, id: &str, s: &mut String) {
 pub(super) fn write_addon(d: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(d)?;
     for (n, t) in [
+        ("panel.css", include_str!("../browser-addon/panel.css")),
         ("manifest.json", include_str!("../browser-addon/manifest.json")),
         ("background.js", include_str!("../browser-addon/background.js")),
         ("content.js", include_str!("../browser-addon/content.js")),
@@ -950,6 +564,14 @@ pub(super) fn write_addon(d: &Path) -> std::io::Result<()> {
         ("popup.js", include_str!("../browser-addon/popup.js")),
     ] {
         std::fs::write(d.join(n), t)?;
+    }
+    for (n, b) in [
+        ("icon16.png", include_bytes!("../browser-addon/icon16.png") as &[u8]),
+        ("icon32.png", include_bytes!("../browser-addon/icon32.png")),
+        ("icon48.png", include_bytes!("../browser-addon/icon48.png")),
+        ("icon128.png", include_bytes!("../browser-addon/icon128.png")),
+    ] {
+        std::fs::write(d.join(n), b)?;
     }
     Ok(())
 }

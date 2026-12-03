@@ -10,6 +10,8 @@ use std::sync::{atomic::Ordering, Arc, Mutex};
 
 #[path = "dialogs_more.rs"]
 mod more;
+#[path = "options_ui.rs"]
+mod options_ui;
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
@@ -33,6 +35,7 @@ pub struct InfoD {
     later: bool,
     queue: String,
     hangup: bool,
+    front: bool,
 }
 pub struct BatchD {
     url: String,
@@ -62,14 +65,15 @@ pub struct OptD {
     o: Options,
     tab: usize,
     cat: usize,
-    login: Login,
-    newcat: String,
+    row: Option<usize>,
+    sub: Option<options_ui::Sub>,
 }
 pub struct SchedD {
     qs: Vec<Queue>,
     sel: usize,
     tab: usize,
-    newq: String,
+    newq: Option<String>,
+    row: Option<usize>,
     removed: Vec<String>,
 }
 pub struct GrabD {
@@ -142,10 +146,10 @@ impl Kind {
         Kind::Props(Box::new(i))
     }
     pub fn options(o: Options) -> Kind {
-        Kind::Options(Box::new(OptD { o, tab: 0, cat: 0, login: Login::default(), newcat: String::new() }))
+        Kind::Options(Box::new(OptD { o, tab: 0, cat: 0, row: None, sub: None }))
     }
     pub fn scheduler(qs: Vec<Queue>) -> Kind {
-        Kind::Scheduler(SchedD { qs, sel: 0, tab: 0, newq: String::new(), removed: vec![] })
+        Kind::Scheduler(SchedD { qs, sel: 0, tab: 0, newq: None, row: None, removed: vec![] })
     }
     pub fn grab(p: GrabProject, at: Option<usize>) -> Kind {
         Kind::Grab(Box::new(GrabD { p, at, step: 0, crawl: None, queue: String::new(), auth: false, adv: false }))
@@ -237,7 +241,17 @@ impl App {
         let inc = inc.unwrap_or(Incoming { url: url.clone(), ..Default::default() });
         let dup = self.e.state().items.iter().find(|i| i.url == url).map(|i| i.id);
         if let Some(id) = dup {
-            self.open(Kind::Dup(id, Box::new(inc)));
+            match self.opts.dup_link {
+                1 => self.begin_info(inc, "", ""),
+                2 => {
+                    if self.e.state().get(id).map(|i| i.status == Status::Complete).unwrap_or(false) {
+                        self.open(Kind::Complete(id));
+                    } else {
+                        self.resume(id);
+                    }
+                }
+                _ => self.open(Kind::Dup(id, Box::new(inc))),
+            }
             return;
         }
         self.begin_info(inc, "", "");
@@ -276,7 +290,8 @@ impl App {
             });
         }
         let queue = self.e.state().queues[0].name.clone();
-        self.open(Kind::Info(Box::new(InfoD { item: i, probe, state: None, typed_name: typed, remember: false, later: false, queue, hangup: inc.hangup_after })));
+        let remember = self.opts.categories.iter().any(|c| c.name == i.category && c.remember);
+        self.open(Kind::Info(Box::new(InfoD { item: i, probe, state: None, typed_name: typed, remember, later: false, queue, hangup: inc.hangup_after, front: inc.front })));
     }
 
     /// Opens one window for a check picture.
@@ -288,6 +303,12 @@ impl App {
             "complete" => self.open(Kind::Complete(3)),
             "batch" => self.open(Kind::batch()),
             "scheduler" => self.act(crate::ui::Act::Scheduler),
+            "schedfiles" => {
+                self.act(crate::ui::Act::Scheduler);
+                if let Some(Dialog { kind: Kind::Scheduler(d), .. }) = self.dialogs.last_mut() {
+                    d.tab = 1;
+                }
+            }
             "grabber" => self.act(crate::ui::Act::Grabber),
             "props" => self.open_props(1),
             "addon" => self.open(Kind::Addon),
@@ -319,12 +340,24 @@ impl App {
                 if matches!(kind, Kind::Progress(_)) && self.opts.progress_minimized {
                     b = b.with_active(false);
                 }
+                let front = match kind {
+                    Kind::Info(d) => d.front,
+                    Kind::Dup(_, i) => i.front,
+                    _ => false,
+                };
+                if front {
+                    b = b.with_always_on_top().with_active(true);
+                }
                 let vid = ViewportId::from_hash_of(("dlg", d.id));
                 if std::mem::take(&mut d.focus) {
                     ctx.send_viewport_cmd_to(vid, ViewportCommand::Focus);
                 }
                 ctx.show_viewport_immediate(vid, b, |ctx, _| {
-                    CentralPanel::default().show(ctx, |ui| {
+                    let mut frame = Frame::central_panel(&ctx.style());
+                    if matches!(kind, Kind::Options(_) | Kind::Scheduler(_)) {
+                        frame.inner_margin = Margin::ZERO;
+                    }
+                    CentralPanel::default().frame(frame).show(ctx, |ui| {
                         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                             if !self.body(ui, kind) {
                                 open = false;
@@ -368,8 +401,8 @@ impl App {
             }
             Kind::Complete(_) => ("Download complete".into(), vec2(500.0, 210.0)),
             Kind::Props(_) => ("File properties".into(), vec2(540.0, 470.0)),
-            Kind::Options(_) => ("Configuration".into(), vec2(432.0, 505.0)),
-            Kind::Scheduler(_) => ("Scheduler".into(), vec2(680.0, 500.0)),
+            Kind::Options(_) => ("Configuration".into(), vec2(432.0, 502.0)),
+            Kind::Scheduler(_) => ("Scheduler".into(), vec2(653.0, 461.0)),
             Kind::Grab(_) => (self.grab_title(k), vec2(612.0, 360.0)),
             Kind::Zip(_) => ("ZIP contents".into(), vec2(460.0, 380.0)),
             Kind::Columns => ("Customize URL List".into(), vec2(260.0, 270.0)),
@@ -645,6 +678,7 @@ impl App {
                 let mut o = self.opts.clone();
                 if let Some(c) = o.categories.iter_mut().find(|c| c.name == d.item.category) {
                     c.dir = d.item.dir.clone();
+                    c.remember = true;
                 }
                 self.set_opts(o);
             }
@@ -737,13 +771,13 @@ impl App {
             ui.label("Start positions and download progress by connections");
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
             let p = ui.painter();
-            p.rect(r, 1.0, Color32::WHITE, Stroke::new(1.0_f32, Color32::GRAY), StrokeKind::Inside);
+            p.rect(r, 4.0, ui.visuals().extreme_bg_color, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
             let segs = job.as_ref().map(|j| j.live.lock().unwrap().segs.clone()).unwrap_or(i.segs.clone());
             if let Some(size) = i.size.filter(|s| *s > 0) {
                 let x = |v: u64| r.left() + r.width() * (v as f32 / size as f32);
                 for s in &segs {
-                    p.rect_filled(Rect::from_min_max(pos2(x(s.start), r.top() + 1.0), pos2(x(s.pos), r.bottom() - 1.0)), 0.0, Color32::from_rgb(60, 130, 200));
-                    p.vline(x(s.start), r.y_range(), Stroke::new(1.0_f32, Color32::from_rgb(200, 70, 60)));
+                    p.rect_filled(Rect::from_min_max(pos2(x(s.start), r.top() + 1.0), pos2(x(s.pos), r.bottom() - 1.0)), 0.0, crate::chrome::ACCENT);
+                    p.vline(x(s.start), r.y_range(), Stroke::new(1.0_f32, ui.visuals().weak_text_color()));
                 }
             }
             let conns = job.map(|j| j.live.lock().unwrap().conns.clone()).unwrap_or_default();
@@ -807,6 +841,9 @@ impl App {
                 ui.end_row();
             }
         });
-        ui.add(ProgressBar::new(pct.unwrap_or(0.0).clamp(0.0, 1.0)).fill(Color32::from_rgb(60, 170, 80)).corner_radius(2.0).desired_height(18.0));
+        ui.scope(|ui| {
+            ui.visuals_mut().extreme_bg_color = ui.visuals().widgets.noninteractive.bg_stroke.color;
+            ui.add(ProgressBar::new(pct.unwrap_or(0.0).clamp(0.0, 1.0)).fill(crate::chrome::ACCENT).corner_radius(4.0).desired_height(8.0));
+        });
     }
 }

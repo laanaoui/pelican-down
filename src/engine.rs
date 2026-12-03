@@ -89,6 +89,8 @@ pub struct Incoming {
     pub hangup_after: bool,
     pub show: bool,
     pub links: Vec<String>,
+    /// Came from the browser: its window opens above the others.
+    pub front: bool,
 }
 
 pub struct Engine {
@@ -238,8 +240,11 @@ impl Engine {
                 h.push(id);
             }
             drop(h);
+            let warn = s.options.quota_warn;
             drop(s);
+            if warn {
             self.push(Ev::Note("The download limit for this period is used up. Downloads continue when it resets.".into()));
+            }
             return;
         }
         let Some(i) = s.item(id) else { return };
@@ -407,7 +412,7 @@ impl Engine {
         if let Err(e) = fs::create_dir_all(&o.temp) {
             return End::Error(format!("Can't use the temporary folder: {e}"));
         }
-        let client = match net::client(&o) {
+        let mut client = match net::client(&o) {
             Ok(c) => c,
             Err(e) => return End::Error(e),
         };
@@ -420,6 +425,7 @@ impl Engine {
         let check;
         if fresh {
             let mut tries = 0;
+            let mut tried_system = false;
             let op = loop {
                 if job.cancel.load(Ordering::Relaxed) {
                     return End::Stopped;
@@ -430,6 +436,14 @@ impl Engine {
                         tries += 1;
                         job.live.lock().unwrap().msg = format!("{m} - trying again ({tries})");
                         nap(job, 2000);
+                    }
+                    // a link from the browser may need the proxy the browser uses
+                    Err(net::NetErr::Retry(_)) if o.proxy_retry && o.proxy != ProxyMode::System && !item.user_agent.is_empty() && !tried_system => {
+                        tried_system = true;
+                        match net::client(&Options { proxy: ProxyMode::System, ..o.clone() }) {
+                            Ok(c) => client = c,
+                            Err(e) => return End::Error(e),
+                        }
                     }
                     Err(e) => return End::Error(e.text()),
                 }
@@ -474,7 +488,7 @@ impl Engine {
             l.resumable = op.ranged;
             first = Some(op);
         } else {
-            check = if item.etag.is_empty() { item.modified.clone() } else { item.etag.clone() };
+            check = if item.etag.is_empty() { if o.ignore_modified { String::new() } else { item.modified.clone() } } else { item.etag.clone() };
             let mut l = job.live.lock().unwrap();
             l.segs = item.segs.clone();
             l.size = item.size;
@@ -760,8 +774,12 @@ impl Engine {
         let mut dial = None;
         {
             let mut s = self.state();
-            if !s.options.dial_entry.is_empty() {
-                dial = Some((s.options.dial_entry.clone(), s.options.dial_user.clone(), s.options.dial_pass.0.clone()));
+            if s.options.sound_start_on {
+                let f = s.options.sound_start.clone();
+                std::thread::spawn(move || platform::sound(&f));
+            }
+            if s.options.dial_on && !s.options.dial_entry.is_empty() {
+                dial = Some((s.options.dial_entry.clone(), s.options.dial_user.clone(), s.options.dial_pass.0.clone(), s.options.redial, s.options.redial_wait));
             }
             let mut is_sync = false;
             for q in &mut s.queues {
@@ -780,8 +798,8 @@ impl Engine {
                 }
             }
         }
-        if let Some((a, b, c)) = dial {
-            std::thread::spawn(move || platform::dial(&a, &b, &c));
+        if let Some((a, b, c, n, w)) = dial {
+            std::thread::spawn(move || platform::dial(&a, &b, &c, n, w));
         }
         if !sync.is_empty() {
             let e = self.clone();

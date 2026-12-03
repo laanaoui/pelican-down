@@ -37,7 +37,7 @@ fn main() -> eframe::Result {
     let (px, w, h) = platform::icon();
     let mut vp = egui::ViewportBuilder::default()
         .with_title(if demo { "Parallel Download Manager (check)" } else { platform::TITLE })
-        .with_inner_size([800.0, 427.0])
+        .with_inner_size(if demo && !screen.is_empty() { [900.0, 620.0] } else { [800.0, 440.0] })
         .with_min_inner_size([520.0, 320.0])
         .with_icon(egui::IconData { rgba: px, width: w, height: h });
     if demo {
@@ -80,7 +80,7 @@ fn watch_clipboard(e: &std::sync::Arc<engine::Engine>) {
             let t = t.trim().to_string();
             let o = e.opts();
             let host = model::host_of(&t);
-            if model::is_link(&t) && model::ext_in(&model::name_from_url(&t), &o.auto_exts) && !o.skip_sites.split_whitespace().any(|s| model::site_matches(s, &host)) {
+            if model::is_link(&t) && model::ext_in(&model::name_from_url(&t), &o.auto_exts) && !model::addr_in(&t, &o.skip_addrs) && !o.skip_sites.split_whitespace().any(|s| model::site_matches(s, &host)) {
                 e.push(engine::Ev::Add(engine::Incoming { url: t, ..Default::default() }));
                 platform::show(true);
             }

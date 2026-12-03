@@ -12,6 +12,7 @@ pub struct Req {
     pub user_agent: String,
     pub user: String,
     pub pass: String,
+    pub ftp_active: bool,
 }
 impl Req {
     pub fn from_item(i: &Item, o: &Options) -> Req {
@@ -22,6 +23,7 @@ impl Req {
             user_agent: if i.user_agent.is_empty() { o.user_agent.clone() } else { i.user_agent.clone() },
             user: i.user.clone(),
             pass: i.pass.0.clone(),
+            ftp_active: !o.ftp_pasv,
         };
         if r.user.is_empty() {
             if let Some(l) = o.login_for(&i.url) {
@@ -76,8 +78,18 @@ pub fn client(o: &Options) -> Result<Client, String> {
                 let _ = u.set_username(&o.proxy_user);
                 let _ = u.set_password(Some(&o.proxy_pass.0));
             }
-            let p = reqwest::Proxy::all(u.as_str()).map_err(|e| format!("Proxy: {e}"))?;
-            b = b.proxy(p.no_proxy(reqwest::NoProxy::from_string(&o.proxy_skip)));
+            let skip = || reqwest::NoProxy::from_string(&o.proxy_skip);
+            b = b.no_proxy();
+            if o.proxy_http {
+                b = b.proxy(reqwest::Proxy::http(u.as_str()).map_err(|e| format!("Proxy: {e}"))?.no_proxy(skip()));
+            }
+            if o.proxy_https {
+                b = b.proxy(reqwest::Proxy::https(u.as_str()).map_err(|e| format!("Proxy: {e}"))?.no_proxy(skip()));
+            }
+        }
+        ProxyMode::Script => {
+            let s = o.proxy_script.trim().to_string();
+            b = b.no_proxy().proxy(reqwest::Proxy::custom(move |u| crate::platform::script_proxy(&s, u.as_str()).and_then(|p| url::Url::parse(&p).ok())));
         }
     }
     b.build().map_err(|e| e.to_string())
@@ -235,6 +247,9 @@ fn open_ftp(r: &Req, from: u64) -> Result<Opened, NetErr> {
     let path = dec(u.path());
     if [&path, &user, &pass].iter().any(|s| s.contains(['\r', '\n'])) {
         return Err(NetErr::Fatal("The address isn't valid".into()));
+    }
+    if r.ftp_active {
+        f.set_mode(suppaftp::Mode::Active);
     }
     f.login(user, pass).map_err(|e| NetErr::Fatal(format!("FTP sign-in: {e}")))?;
     f.transfer_type(suppaftp::types::FileType::Binary).map_err(e)?;

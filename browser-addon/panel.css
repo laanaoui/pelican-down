@@ -1,0 +1,20 @@
+:host { all: initial }
+.bar, .menu { font: 13px "Segoe UI", system-ui, sans-serif; color: #1c2128; background: #fff; border: 1px solid #c9ced5; border-radius: 8px; box-shadow: 0 3px 12px #0004 }
+.bar { display: flex; align-items: center; overflow: hidden; width: max-content }
+button { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 10px }
+button:hover { background: #eef1f4 }
+button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
+.go { display: flex; align-items: center; gap: 8px; font-weight: 600 }
+.go i { width: 16px; height: 16px; border-radius: 5px; background: #0d7490; position: relative }
+.go i::after { content: ""; position: absolute; left: 6px; top: 4px; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent }
+.small { border-left: 1px solid #e2e5e9; color: #4a5260; width: 28px; text-align: center; padding: 6px 0 }
+.menu { margin-top: 4px; padding: 4px; max-width: 440px; max-height: 300px; overflow: auto; position: absolute; right: 0 }
+.menu button { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 5px }
+.menu hr { border: 0; border-top: 1px solid #e2e5e9; margin: 4px }
+.menu p { margin: 6px 10px; line-height: 1.4; width: 260px }
+@media (prefers-color-scheme: dark) {
+  .bar, .menu { background: #22262b; color: #e6e9ed; border-color: #3a4047 }
+  button:hover { background: #30353c }
+  .small { color: #b4bac2; border-color: #3a4047 }
+  .menu hr { border-color: #3a4047 }
+}

@@ -1,9 +1,20 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
-<style>body{font:13px sans-serif;width:260px;margin:12px}button{display:block;width:100%;margin:3px 0;text-align:left}</style>
-<b>Parallel Download Manager</b>
-<p id="s">Checking...</p>
+<title>Parallel Download Manager</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 13px "Segoe UI", system-ui, sans-serif; width: 280px; margin: 14px }
+  h1 { font-size: 14px; font-weight: 600; margin: 0 0 4px }
+  p { margin: 0 0 10px }
+  h2 { font-size: 12px; font-weight: 600; margin: 12px 0 6px }
+  button { display: block; width: 100%; margin: 4px 0; padding: 6px 10px; text-align: left; border: 1px solid #8886; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  button:hover { border-color: #0d7490 }
+</style>
+<h1>Parallel Download Manager</h1>
+<p id="s" role="status">Checking...</p>
 <label><input type="checkbox" id="p"> Let the browser download files itself</label>
-<p>Media on this page:</p>
+<h2>Media on this page</h2>
 <div id="m"></div>
 <script src="popup.js"></script>
+</html>

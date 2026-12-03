@@ -1,6 +1,5 @@
 const APP = "http://127.0.0.1:41777";
 let keys = { name: "", at: 0 };
-const media = new Map(); // tab id -> [{url, type, size}]
 
 async function ping() {
   try {
@@ -9,84 +8,167 @@ async function ping() {
     return j.app === "pdm-ok" ? j : null;
   } catch { return null; }
 }
-async function send(url, referer, filename) {
-  let cookies = "";
-  try { cookies = (await chrome.cookies.getAll({ url })).map(c => c.name + "=" + c.value).join("; "); } catch {}
+async function post(body) {
   try {
-    const r = await fetch(APP + "/add", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, referer: referer || "", filename: filename || "", cookies, ua: navigator.userAgent })
-    });
+    const r = await fetch(APP + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) });
     return r.ok;
   } catch { return false; }
 }
+async function send(url, referer, filename) {
+  let cookies = "";
+  try { cookies = (await chrome.cookies.getAll({ url })).map(c => c.name + "=" + c.value).join("; "); } catch {}
+  return post({ url, referer: referer || "", filename: filename || "", cookies, ua: navigator.userAgent });
+}
 const fileName = p => (p || "").split(/[\\/]/).pop();
 const extOf = s => { try { const p = new URL(s).pathname; const i = p.lastIndexOf("."); return i < 0 ? "" : p.slice(i + 1).toLowerCase(); } catch { return ""; } };
-const onSite = (host, list) => list.split(/\s+/).filter(Boolean).some(x => { x = x.replace(/^\*\./, ""); return host === x || host.endsWith("." + x); });
+const onSite = (host, list) => (list || "").split(/\s+/).filter(Boolean).some(x => { x = x.replace(/^\*\./, ""); return host === x || host.endsWith("." + x); });
+const onAddr = (url, list) => (list || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+  .some(x => new RegExp("^" + x.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i").test(url));
+// "r0*" in the list stands for r00, r01 ...
+const listed = (ext, list) => (list || "").toLowerCase().split(/\s+/).some(x => x && (x === ext || x.endsWith("*") && ext.startsWith(x.slice(0, -1))));
 
-chrome.downloads.onCreated.addListener(async d => {
-  if (d.state !== "in_progress") return;
+// ---- downloads: decided before the browser asks where to save ----
+async function take(d) {
   const url = d.finalUrl || d.url;
-  if (!/^https?:/.test(url) || d.incognito) return;
-  const { paused } = await chrome.storage.local.get("paused");
-  if (paused) return;
+  if (!/^https?:/.test(url) || d.incognito || d.byExtensionId) return false;
+  if ((await chrome.storage.local.get("paused")).paused) return false;
   const app = await ping();
-  if (!app || !app.capture) return;
+  if (!app || !app.capture) return false;
   const key = Date.now() - keys.at < 4000 ? keys.name : "";
-  if (key && key === app.prevent) return;
-  const force = key && key === app.force;
-  if (!force && onSite(new URL(url).hostname, app.skip || "")) return;
-  const name = fileName(d.filename);
-  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : extOf(url);
-  if (!force && !app.exts.split(/\s+/).includes(ext)) return;
-  // the browser's copy is only cancelled once the program has accepted the link
-  if (await send(url, d.referrer, name)) {
-    try { await chrome.downloads.cancel(d.id); } catch {}
-    try { await chrome.downloads.erase({ id: d.id }); } catch {}
+  if (key && key === app.prevent) return false;
+  if (!(key && key === app.force)) {
+    if (onSite(new URL(url).hostname, app.skip) || onAddr(url, app.addrs)) return false;
+    const name = fileName(d.filename);
+    const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : extOf(url);
+    if (!listed(ext, app.exts)) return false;
   }
+  return send(url, d.referrer, fileName(d.filename));
+}
+chrome.downloads.onDeterminingFilename.addListener((d, suggest) => {
+  // the browser's copy is only dropped once the program has accepted the link
+  take(d).then(async ok => {
+    if (ok) {
+      try { await chrome.downloads.cancel(d.id); } catch {}
+      try { suggest(); } catch {}
+      try { await chrome.downloads.erase({ id: d.id }); } catch {}
+    } else suggest();
+  }).catch(() => suggest());
+  return true;
 });
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: "one", title: "Download with Parallel Download Manager", contexts: ["link", "image", "video", "audio"] });
-  chrome.contextMenus.create({ id: "all", title: "Download all links with Parallel Download Manager", contexts: ["page", "selection", "link"] });
+// ---- one right-click entry ----
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({ id: "pdm", title: "Download with PDM", contexts: ["page", "frame", "link", "image", "video", "audio", "selection"], documentUrlPatterns: ["http://*/*", "https://*/*"] });
+  // pages already open get the panel too
+  for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
 });
-chrome.contextMenus.onClicked.addListener(async (i, t) => {
-  if (i.menuItemId === "all") {
-    const links = await chrome.tabs.sendMessage(t.id, { cmd: "links" }, { frameId: 0 });
-    await fetch(APP + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ links }) }).catch(() => {});
-    return;
-  }
-  send(i.srcUrl || i.linkUrl, i.pageUrl || (t && t.url));
+async function tell(tab, text) {
+  try { await chrome.tabs.sendMessage(tab.id, { cmd: "note", text }, { frameId: 0 }); } catch {}
+}
+const OFF = "Parallel Download Manager isn't running. Start it and try again.";
+chrome.contextMenus.onClicked.addListener(async (i, tab) => {
+  const page = i.frameUrl || i.pageUrl || (tab && tab.url);
+  const one = [i.srcUrl, i.linkUrl].find(u => u && /^(https?|ftp):/.test(u));
+  if (one) { if (!await send(one, page)) tell(tab, OFF); return; }
+  let links = [];
+  try { links = await chrome.tabs.sendMessage(tab.id, { cmd: "links", sel: !!i.selectionText }, { frameId: i.frameId || 0 }); } catch {}
+  if (!links || !links.length) tell(tab, "No links were found to download here.");
+  else if (!await post({ url: "", links })) tell(tab, OFF);
 });
 async function menus() {
   const a = await ping();
-  if (a) for (const id of ["one", "all"]) chrome.contextMenus.update(id, { visible: !!a.menu }).catch(() => {});
+  chrome.contextMenus.update("pdm", { visible: !a || !!a.menu }).catch(() => {});
 }
 chrome.tabs.onActivated.addListener(menus);
 
+// ---- media seen in each tab; kept while the browser is open ----
+let line = Promise.resolve();
+const box = id => "m" + id;
+const media = async id => (await chrome.storage.session.get(box(id)))[box(id)] || [];
+function change(id, f) { // one after another, so nothing is lost
+  line = line.then(async () => {
+    const a = await media(id);
+    const b = f(a);
+    if (b) {
+      await chrome.storage.session.set({ [box(id)]: b });
+      chrome.tabs.sendMessage(id, { cmd: "changed" }).catch(() => {});
+    }
+  }).catch(() => {});
+  return line;
+}
+const kind = (type, url) => {
+  const t = (type.split("/")[1] || "").split(";")[0].replace(/^x-/, "");
+  const e = extOf(url);
+  return ({ mpeg: type.startsWith("audio") ? "MP3" : "MPEG", quicktime: "MOV", matroska: "MKV", "mp4": type.startsWith("audio") ? "M4A" : "MP4" }[t] || (/^(mp4|webm|mkv|mov|mp3|m4a|ogg|flv)$/.test(e) ? e : t)).toUpperCase() || "VIDEO";
+};
+async function variants(url) {
+  try {
+    const t = await (await fetch(url, { credentials: "include", signal: AbortSignal.timeout(6000) })).text();
+    if (!t.startsWith("#EXTM3U") || !t.includes("#EXT-X-STREAM-INF")) return null;
+    const sound = /#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*URI=/.test(t);
+    const ls = t.split(/\r?\n/), out = [];
+    ls.forEach((l, k) => {
+      if (!l.startsWith("#EXT-X-STREAM-INF")) return;
+      const next = ls.slice(k + 1).find(x => x && !x.startsWith("#"));
+      if (!next) return;
+      const h = +(/RESOLUTION=\d+x(\d+)/.exec(l) || [])[1] || 0;
+      out.push({ url: new URL(next, url).href, kind: "TS", h, size: 0, only: sound && /AUDIO=/.test(l) });
+    });
+    out.sort((a, b) => b.h - a.h);
+    return out.filter((x, k) => out.findIndex(y => y.h === x.h) === k);
+  } catch { return null; }
+}
 chrome.webRequest.onHeadersReceived.addListener(d => {
-  if (d.tabId < 0) return;
+  if (d.tabId < 0 || d.statusCode >= 300) return;
   const h = n => ((d.responseHeaders || []).find(x => x.name.toLowerCase() === n) || {}).value || "";
   const type = h("content-type").toLowerCase();
   const list = /mpegurl/.test(type) || /\.m3u8(\?|$)/.test(d.url);
-  const range = h("content-range").split("/")[1];
-  const size = Number(range || h("content-length")) || 0;
-  const direct = /^(video|audio)\//.test(type) && !/mp2t|iso\.segment/.test(type) && !/\.(ts|m4s)(\?|$)/.test(d.url) && size > 200000;
+  const size = Number(h("content-range").split("/")[1] || h("content-length")) || 0;
+  const direct = /^(video|audio)\//.test(type) && !/mp2t|iso\.segment/.test(type) && !/\.(ts|m4s)(\?|$)/.test(d.url) && size > 200000
+    && !/\/videoplayback\?/.test(d.url); // pieces of a split stream are no use alone
   if (!list && !direct) return;
-  const a = media.get(d.tabId) || [];
-  if (!a.some(x => x.url === d.url)) { a.unshift({ url: d.url, type: list ? "stream" : type.split(";")[0], size }); media.set(d.tabId, a.slice(0, 20)); }
+  if (!list) { change(d.tabId, a => a.some(x => x.url === d.url) ? null : [...a, { url: d.url, frame: d.frameId, kind: kind(type, d.url), h: 0, size, at: Date.now() }].slice(-20)); return; }
+  (async () => {
+    if ((await media(d.tabId)).some(x => x.url === d.url || x.from === d.url)) return;
+    const v = await variants(d.url);
+    change(d.tabId, a => {
+      if (a.some(x => x.url === d.url || x.from === d.url)) return null;
+      const add = v && v.length ? v.map(x => ({ ...x, from: d.url, frame: d.frameId, at: Date.now() })) : [{ url: d.url, frame: d.frameId, kind: "TS", h: 0, size: 0, at: Date.now() }];
+      return [...a.filter(x => !add.some(y => y.url === x.url)), ...add].slice(-20);
+    });
+  })();
 }, { urls: ["http://*/*", "https://*/*"], types: ["media", "xmlhttprequest", "other"] }, ["responseHeaders"]);
-chrome.tabs.onUpdated.addListener((id, c) => { if (c.status === "loading" && c.url) media.delete(id); });
-chrome.tabs.onRemoved.addListener(id => media.delete(id));
+// a new page starts a new list; a link that turns out to be a file doesn't
+chrome.webRequest.onHeadersReceived.addListener(d => {
+  const h = n => ((d.responseHeaders || []).find(x => x.name.toLowerCase() === n) || {}).value || "";
+  if (/html/i.test(h("content-type")) && !/^attachment/i.test(h("content-disposition"))) change(d.tabId, a => a.length ? [] : null);
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] }, ["responseHeaders"]);
+// sites that swap pages without loading: forget what came before the swap
+const last = new Map();
+chrome.tabs.onUpdated.addListener((id, c) => {
+  if (!c.url) return;
+  const now = c.url.split("#")[0], was = last.get(id);
+  last.set(id, now);
+  if (was && was !== now) change(id, a => { const b = a.filter(x => x.at > Date.now() - 3000); return b.length === a.length ? null : b; });
+});
+chrome.tabs.onRemoved.addListener(id => { last.delete(id); chrome.storage.session.remove(box(id)); });
 
 chrome.runtime.onMessage.addListener((m, s, done) => {
   (async () => {
-    const tab = m.tab || (s.tab && s.tab.id);
+    const tab = s.tab ? s.tab.id : m.tab;
     if (m.cmd === "key") { keys = { name: m.name, at: Date.now() }; done(true); }
-    else if (m.cmd === "media") done(media.get(tab) || []);
+    else if (m.cmd === "media") done(await media(tab));
     else if (m.cmd === "ping") done(await ping());
-    else if (m.cmd === "send") done(await send(m.url, m.page || (s.tab && s.tab.url), ""));
+    else if (m.cmd === "panel") {
+      const app = await ping();
+      const host = (() => { try { return new URL(s.tab.url).hostname; } catch { return ""; } })();
+      done({ on: app ? !!app.panels && !onSite(host, app.skip) : true, app: !!app, media: await media(tab), title: s.tab && s.tab.title });
+    }
+    else if (m.cmd === "send") done(await send(m.url, m.page || (s.tab && s.tab.url), m.name || ""));
+    else if (m.cmd === "sendall") done(await post({ url: "", links: m.links }));
+    else done(null);
   })();
   return true;
 });

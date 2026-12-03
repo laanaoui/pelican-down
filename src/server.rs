@@ -98,7 +98,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let ua = get("user-agent");
         let me = if ua.contains("Edg/") { "Microsoft Edge" } else if ua.contains("OPR/") { "Opera" } else if ua.contains("Chrome/") { "Google Chrome" } else { "Other Chromium browsers" };
         let on = o.browser_capture && o.browsers.iter().find(|b| b.0 == me).map(|b| b.1).unwrap_or(true);
-        let j = serde_json::json!({"app":"pdm-ok","prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"skip":o.skip_sites});
+        let j = serde_json::json!({"app":"pdm-ok","prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;
@@ -109,7 +109,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         Ok(mut i) => {
             if !cli {
                 // the add-on can only suggest a download; the person confirms it
-                i = Incoming { url: i.url, referer: i.referer, cookies: i.cookies, ua: i.ua, filename: i.filename, links: i.links, ..Default::default() };
+                i = Incoming { url: i.url, referer: i.referer, cookies: i.cookies, ua: i.ua, filename: i.filename, links: i.links, front: true, ..Default::default() };
                 i.links.retain(|l| is_link(l));
                 i.links.truncate(2000);
                 if !i.links.is_empty() {

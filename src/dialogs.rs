@@ -12,6 +12,7 @@ use std::sync::{atomic::Ordering, Arc, Mutex};
 mod more;
 #[path = "options_ui.rs"]
 mod options_ui;
+pub use more::refresh_addon;
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
@@ -410,7 +411,7 @@ impl App {
             Kind::Speed(_) => ("Speed limiter".into(), vec2(360.0, 110.0)),
             Kind::Delete(..) => ("Confirm deletion".into(), vec2(420.0, 130.0)),
             Kind::Note(_) => ("Message".into(), vec2(420.0, 120.0)),
-            Kind::Addon => ("Browser add-on".into(), vec2(520.0, 250.0)),
+            Kind::Addon => ("Browser add-on".into(), vec2(520.0, 300.0)),
             Kind::About => ("About".into(), vec2(400.0, 170.0)),
         }
     }
@@ -575,25 +576,51 @@ impl App {
             }
             Kind::Addon => {
                 let dir = platform::data_dir().join("browser-addon");
-                ui.label("1. Press the button: the add-on's folder is prepared and opened.");
-                ui.label("2. In Chrome open chrome://extensions, in Edge edge://extensions.");
-                ui.label("3. Turn on Developer mode, choose Load unpacked and pick that folder.");
-                ui.label("The add-on hands downloads to this program, and shows a button over videos that aren't protected.");
-                ui.add_space(6.0);
-                let mut keep = true;
+                let want = crate::server::addon_version();
+                let seen = crate::server::SEEN.lock().unwrap().clone();
+                let (mark, text) = match &seen {
+                    Some((b, v)) if *v == want => ("Finished", format!("Connected: {b}, add-on {v}")),
+                    Some((b, v)) => ("Limits", format!("{b} uses add-on {v}; {want} is ready. Press the round arrow on its card.")),
+                    None => ("Unfinished", "No browser has connected yet.".to_string()),
+                };
                 ui.horizontal(|ui| {
-                    if ui.button("Prepare and open the folder").clicked() {
-                        if let Err(e) = more::write_addon(&dir) {
-                            self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
-                        } else {
-                            platform::open(&dir);
-                        }
-                    }
-                    keep = !ui.button("Close").clicked();
+                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    crate::chrome::glyph(ui.painter(), r, mark, ui.visuals().text_color());
+                    ui.strong(text);
                 });
-                keep
-            }
-            Kind::About => {
+                ui.add_space(4.0);
+                let make = |go: &dyn Fn()| more::write_addon(&dir).map(|_| go());
+                let mut res = Ok(());
+                ui.horizontal(|ui| {
+                    ui.label("1. Open the extensions page:");
+                    if ui.button("Chrome").clicked() {
+                        platform::extensions_page("chrome");
+                    }
+                    if ui.button("Edge").clicked() {
+                        platform::extensions_page("msedge");
+                    }
+                });
+                ui.label("2. There, switch on Developer mode. If an older copy of this add-on is listed, remove it.");
+                ui.horizontal(|ui| {
+                    ui.label("3. Press Load unpacked and paste this folder:");
+                    if ui.button("Copy folder").clicked() {
+                        res = make(&|| {
+                            let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(dir.to_string_lossy()));
+                        });
+                    }
+                    if ui.button("Show").clicked() {
+                        res = make(&|| platform::open(&dir));
+                    }
+                });
+                ui.label("4. Reload the page you want to download from. This window then says Connected.");
+                ui.weak("Another download manager's add-on can take the same files; switch it off while using this one.");
+                if let Err(e) = res {
+                    self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
+                }
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                ui.add_space(6.0);
+                !ui.button("Close").clicked()
+            }            Kind::About => {
                 ui.heading(platform::TITLE);
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.label("An independent download manager. Not connected to any other product.");

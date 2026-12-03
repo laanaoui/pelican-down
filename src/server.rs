@@ -8,7 +8,78 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub const PORT: u16 = 41777;
+/// 41777; only tests change it, to run beside the person's own copy.
+fn port() -> u16 {
+    std::env::var("PDM_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(41777)
+}
+
+/// When this program file was built, to tell a newer copy from an older one.
+fn build() -> u64 {
+    static B: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *B.get_or_init(|| {
+        let m = std::env::current_exe().and_then(|p| p.metadata()).and_then(|m| m.modified()).ok();
+        m.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
+    })
+}
+
+/// Version of the browser add-on that belongs to this program.
+pub fn addon_version() -> String {
+    let m: serde_json::Value = serde_json::from_str(include_str!("../browser-addon/manifest.json")).unwrap_or_default();
+    m["version"].as_str().unwrap_or("").to_string()
+}
+
+/// Browser and add-on version seen last.
+pub static SEEN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+fn ask(head: &str) -> Option<String> {
+    let mut s = TcpStream::connect(("127.0.0.1", port())).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    write!(s, "{head} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n", port()).ok()?;
+    if head.starts_with("POST") {
+        let token = std::fs::read_to_string(platform::data_dir().join("token")).unwrap_or_default();
+        write!(s, "X-Token: {token}\r\nContent-Length: 0\r\n").ok()?;
+    }
+    write!(s, "\r\n").ok()?;
+    let mut r = String::new();
+    let _ = s.read_to_string(&mut r);
+    Some(r)
+}
+
+/// A copy left running beside the clock would answer for this one, so an older
+/// one is closed first, after asking.
+pub fn replace_older() {
+    let mine = build();
+    let Some(r) = ask("GET /ping") else { return };
+    let Some(j) = r.split("\r\n\r\n").nth(1).and_then(|b| serde_json::from_str::<serde_json::Value>(b).ok()) else { return };
+    if j["app"] != "pdm-ok" {
+        return;
+    }
+    let theirs = j["build"].as_u64();
+    if theirs.unwrap_or(0) >= mine {
+        return;
+    }
+    let yes = rfd::MessageDialog::new()
+        .set_title("Parallel Download Manager")
+        .set_description("An older copy is still running beside the clock. Close it and use this newer one? Unfinished downloads can be resumed.")
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show();
+    if yes != rfd::MessageDialogResult::Yes {
+        return;
+    }
+    if theirs.is_some() {
+        ask("POST /quit");
+    } else {
+        platform::close_other_copies(); // copies this old can't be asked
+    }
+    for _ in 0..50 {
+        if TcpStream::connect(("127.0.0.1", port())).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // let it finish saving
+    std::thread::sleep(Duration::from_millis(500));
+}
 
 pub fn parse_args(a: &[String]) -> Incoming {
     let mut i = Incoming::default();
@@ -33,17 +104,18 @@ pub fn parse_args(a: &[String]) -> Incoming {
 
 /// Hands the command line to the copy already running.
 pub fn forward(token: &str, i: &Incoming) -> bool {
-    let Ok(mut s) = TcpStream::connect(("127.0.0.1", PORT)) else { return false };
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port())) else { return false };
     let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
     let b = serde_json::to_string(i).unwrap_or_default();
-    let _ = write!(s, "POST /cli HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nX-Token: {token}\r\nContent-Length: {}\r\n\r\n{b}", b.len());
+    let _ = write!(s, "POST /cli HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Token: {token}\r\nContent-Length: {}\r\n\r\n{b}", port(), b.len());
     let mut r = String::new();
     let _ = s.read_to_string(&mut r);
     r.contains("pdm-ok")
 }
 
 pub fn start(e: &Arc<Engine>) -> bool {
-    let Ok(l) = TcpListener::bind(("127.0.0.1", PORT)) else { return false };
+    let Ok(l) = TcpListener::bind(("127.0.0.1", port())) else { return false };
+    build();
     let e = e.clone();
     std::thread::spawn(move || {
         for s in l.incoming().flatten() {
@@ -87,7 +159,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
     }
     let line = head.lines().next().unwrap_or("").to_string();
     let host = get("host");
-    if host != format!("127.0.0.1:{PORT}") {
+    if host != format!("127.0.0.1:{}", port()) {
         return reply(&mut s, 403, "{}");
     }
     let origin = get("origin");
@@ -98,10 +170,18 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let ua = get("user-agent");
         let me = if ua.contains("Edg/") { "Microsoft Edge" } else if ua.contains("OPR/") { "Opera" } else if ua.contains("Chrome/") { "Google Chrome" } else { "Other Chromium browsers" };
         let on = o.browser_capture && o.browsers.iter().find(|b| b.0 == me).map(|b| b.1).unwrap_or(true);
-        let j = serde_json::json!({"app":"pdm-ok","prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
+        let v = get("x-pdm-addon");
+        if !v.is_empty() && v.len() < 20 {
+            *SEEN.lock().unwrap() = Some((me.to_string(), v));
+        }
+        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon":addon_version(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;
+    if line.starts_with("POST /quit ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token {
+        reply(&mut s, 200, r#"{"app":"pdm-ok"}"#)?;
+        e.exit();
+    }
     if !(cli || line.starts_with("POST /add ") && ext) {
         return reply(&mut s, 403, "{}");
     }

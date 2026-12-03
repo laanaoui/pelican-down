@@ -21,6 +21,12 @@ fn main() -> eframe::Result {
     let demo = shot.is_some();
     let tray = args.iter().any(|a| a.eq_ignore_ascii_case("/tray"));
 
+    if !demo {
+        if !tray {
+            server::replace_older();
+        }
+        dialogs::refresh_addon();
+    }
     let e = engine::Engine::new(demo);
     if !demo {
         let inc = server::parse_args(&args);

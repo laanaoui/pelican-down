@@ -233,6 +233,18 @@ pub fn show(visible: bool) {
 #[cfg(not(windows))]
 pub fn show(_: bool) {}
 
+/// Ends copies of this program that came before there was a way to ask them.
+pub fn close_other_copies() {
+    let me = std::process::id();
+    if let Some(n) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())) {
+        let _ = quiet(&mut Command::new("taskkill")).args(["/F", "/IM", &n, "/FI", &format!("PID ne {me}")]).status();
+    }
+}
+/// Opens the add-ons page of a browser ("chrome" or "msedge").
+pub fn extensions_page(browser: &str) {
+    let page = if browser == "chrome" { "chrome://extensions/" } else { "edge://extensions/" };
+    let _ = quiet(&mut Command::new("cmd")).args(["/C", "start", "", browser, page]).status();
+}
 #[cfg(windows)]
 pub struct Tray(#[allow(dead_code)] tray_icon::TrayIcon);
 #[cfg(windows)]

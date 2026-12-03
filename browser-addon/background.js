@@ -1,12 +1,26 @@
 const APP = "http://127.0.0.1:41777";
 let keys = { name: "", at: 0 };
 
+const VERSION = chrome.runtime.getManifest().version;
 async function ping() {
+  let j = null;
   try {
-    const r = await fetch(APP + "/ping", { signal: AbortSignal.timeout(1500) });
-    const j = await r.json();
-    return j.app === "pdm-ok" ? j : null;
-  } catch { return null; }
+    const r = await fetch(APP + "/ping", { headers: { "X-PDM-Addon": VERSION }, signal: AbortSignal.timeout(3000) });
+    j = await r.json();
+  } catch {}
+  if (!j || j.app !== "pdm-ok") j = null;
+  chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
+  chrome.action.setBadgeText({ text: j ? "" : "off" });
+  chrome.action.setTitle({ title: j ? "Parallel Download Manager" : "Parallel Download Manager isn't running" });
+  if (j && j.addon && j.addon !== VERSION) renew(j.addon);
+  return j;
+}
+// the program puts newer files in the add-on's folder; load them once
+async function renew(v) {
+  const { renewed } = await chrome.storage.local.get("renewed");
+  if (renewed === v) return;
+  await chrome.storage.local.set({ renewed: v });
+  setTimeout(() => chrome.runtime.reload(), 1500);
 }
 async function post(body) {
   try {
@@ -82,6 +96,7 @@ async function menus() {
   chrome.contextMenus.update("pdm", { visible: !a || !!a.menu }).catch(() => {});
 }
 chrome.tabs.onActivated.addListener(menus);
+menus();
 
 // ---- media seen in each tab; kept while the browser is open ----
 let line = Promise.resolve();

@@ -1,0 +1,13 @@
+# Instructions for agents
+
+## Always commit and push after a task
+
+When a task is finished, always commit the work and push it to `origin` on the current branch.
+
+1. Run `cargo build` and `cargo test`; fix failures first. If something can't be fixed, say so and don't push broken code.
+2. Check `git status` and stage only the files that belong to the task, by name.
+3. Never commit passwords, tokens, or Craft Anything's own records and pictures (they are listed in `.gitignore`).
+4. Commit with a short message that says what changed, then `git push`.
+5. Never force-push, rewrite published history or skip hooks. If a push is refused, report why instead.
+6. If `git` isn't on PATH, use the copy that comes with GitHub Desktop:
+   `%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`.

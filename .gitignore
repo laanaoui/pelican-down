@@ -1,0 +1,21 @@
+/target
+/shots
+/testhome
+
+# Craft Anything's own records and private pictures
+/attachments
+/capture
+/checks
+/inbox
+/investigation.cany
+/pinned
+/reference
+/agent-session.jsonl
+/transcript.json
+/extract-transcript.json
+/build-activity*.log
+/craft.json
+/feed.json
+/questions.json
+/usage.json
+/assets.json

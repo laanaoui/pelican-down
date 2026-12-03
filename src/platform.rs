@@ -1,0 +1,223 @@
+//! Windows-only helpers: password protection, tray, sounds, shutdown.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const TITLE: &str = "Parallel Download Manager";
+
+pub fn data_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("PDM_HOME") {
+        return PathBuf::from(p);
+    }
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("ParallelDownloadManager")
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+fn unhex(s: &str) -> Vec<u8> {
+    s.as_bytes().chunks(2).filter_map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect()
+}
+pub fn random_token() -> String {
+    let mut b = [0u8; 24];
+    getrandom::fill(&mut b).expect("random");
+    hex(&b)
+}
+
+#[cfg(windows)]
+pub fn crypt(data: &[u8], enc: bool) -> Option<Vec<u8>> {
+    use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
+    unsafe {
+        let mut b = data.to_vec();
+        let input = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_mut_ptr() };
+        let mut out: CRYPT_INTEGER_BLOB = std::mem::zeroed();
+        let n = std::ptr::null();
+        let ok = if enc {
+            CryptProtectData(&input, n, n as _, n as _, n as _, 1, &mut out)
+        } else {
+            CryptUnprotectData(&input, n as _, n as _, n as _, n as _, 1, &mut out)
+        };
+        if ok == 0 {
+            return None;
+        }
+        let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData as _);
+        Some(v)
+    }
+}
+#[cfg(not(windows))]
+pub fn crypt(_: &[u8], _: bool) -> Option<Vec<u8>> {
+    None
+}
+/// Never falls back to readable text: without protection the password isn't saved.
+pub fn protect(s: &str) -> String {
+    if s.is_empty() {
+        return String::new();
+    }
+    crypt(s.as_bytes(), true).map(|v| hex(&v)).unwrap_or_default()
+}
+pub fn unprotect(s: &str) -> String {
+    if s.is_empty() {
+        return String::new();
+    }
+    crypt(&unhex(s), false).and_then(|v| String::from_utf8(v).ok()).unwrap_or_default()
+}
+
+fn quiet(c: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    c
+}
+pub fn open(p: &Path) {
+    let _ = Command::new("explorer").arg(p).spawn();
+}
+pub fn open_with(p: &Path) {
+    let _ = quiet(Command::new("rundll32").arg("shell32.dll,OpenAs_RunDLL").arg(p)).spawn();
+}
+pub fn reveal(p: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
+    }
+    #[cfg(not(windows))]
+    open(p.parent().unwrap_or(p));
+}
+pub fn shutdown() {
+    let _ = quiet(Command::new("shutdown").args(["/s", "/t", "60"])).spawn();
+}
+pub fn cancel_shutdown() {
+    let _ = quiet(Command::new("shutdown").arg("/a")).spawn();
+}
+pub fn dial(entry: &str, user: &str, pass: &str) {
+    if !entry.is_empty() {
+        let mut c = Command::new("rasdial");
+        c.arg(entry);
+        if !user.is_empty() {
+            c.arg(user).arg(pass);
+        }
+        let _ = quiet(&mut c).status();
+    }
+}
+pub fn hang_up() {
+    let _ = quiet(Command::new("rasdial").arg("/disconnect")).spawn();
+}
+pub fn set_startup(on: bool) {
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    let mut c = Command::new("reg");
+    if on {
+        let exe = std::env::current_exe().unwrap_or_default();
+        c.args(["add", key, "/v", "ParallelDownloadManager", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" /tray", exe.display()));
+    } else {
+        c.args(["delete", key, "/v", "ParallelDownloadManager", "/f"]);
+    }
+    let _ = quiet(&mut c).spawn();
+}
+/// Tells Windows the file came from the internet, so its own safety checks apply.
+pub fn mark_from_web(p: &Path) {
+    #[cfg(windows)]
+    {
+        let mut s = p.as_os_str().to_owned();
+        s.push(":Zone.Identifier");
+        let _ = std::fs::write(s, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    let _ = p;
+}
+
+#[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+pub fn sound(file: &str) {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::{Media::Audio::*, System::Diagnostics::Debug::MessageBeep};
+        if file.is_empty() {
+            MessageBeep(0x40);
+        } else {
+            PlaySoundW(wide(file).as_ptr(), std::ptr::null_mut(), SND_FILENAME | SND_NODEFAULT);
+        }
+    }
+    let _ = file;
+}
+
+#[cfg(windows)]
+pub fn show(visible: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        let h = FindWindowW(std::ptr::null(), wide(TITLE).as_ptr());
+        if !h.is_null() {
+            if visible {
+                ShowWindow(h, if IsIconic(h) != 0 { SW_RESTORE } else { SW_SHOW });
+                SetForegroundWindow(h);
+            } else {
+                ShowWindow(h, SW_HIDE);
+            }
+        }
+    }
+}
+#[cfg(not(windows))]
+pub fn show(_: bool) {}
+
+#[cfg(windows)]
+pub struct Tray(#[allow(dead_code)] tray_icon::TrayIcon);
+#[cfg(windows)]
+pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
+    use tray_icon::{menu::{Menu, MenuEvent, MenuItem}, Icon, TrayIconBuilder, TrayIconEvent};
+    let menu = Menu::new();
+    for (id, label) in [("show", "Open"), ("add", "Add new download"), ("pause", "Pause all"), ("exit", "Exit")] {
+        menu.append(&MenuItem::with_id(id, label, true, None)).ok()?;
+    }
+    let act = std::sync::Arc::new(act);
+    let a2 = act.clone();
+    MenuEvent::set_event_handler(Some(move |e: MenuEvent| a2(&e.id.0)));
+    TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+        if let TrayIconEvent::DoubleClick { .. } = e {
+            act("show")
+        }
+    }));
+    let (px, w, h) = icon();
+    TrayIconBuilder::new()
+        .with_tooltip(TITLE)
+        .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
+        .with_icon(Icon::from_rgba(px, w, h).ok()?)
+        .build()
+        .ok()
+        .map(Tray)
+}
+
+/// Original icon: three parallel bars meeting a tray.
+pub fn icon() -> (Vec<u8>, u32, u32) {
+    let n = 32i32;
+    let mut v = vec![0u8; (n * n * 4) as usize];
+    for y in 0..n {
+        for x in 0..n {
+            let i = ((y * n + x) * 4) as usize;
+            let corner = (x - 16).abs().max((y - 16).abs()) > 14 && (x - 16).abs() + (y - 16).abs() > 27;
+            if corner {
+                continue;
+            }
+            let bar = |c: i32, t: i32, b: i32| (x - c).abs() <= 2 && y >= t && y <= b;
+            let white = bar(8, 6, 16) || bar(16, 6, 20) || bar(24, 6, 16) || (y >= 23 && y <= 26 && x >= 5 && x <= 27);
+            let c = if white { [255, 255, 255] } else { [20, 118 - y as u8, 138 + y as u8] };
+            v[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+        }
+    }
+    (v, n as u32, n as u32)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn secrets_round_trip() {
+        let p = super::protect("hunter2");
+        assert!(!p.is_empty() && !p.contains("hunter2"));
+        assert_eq!(super::unprotect(&p), "hunter2");
+    }
+}

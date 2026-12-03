@@ -1,0 +1,89 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+mod chrome;
+mod demo;
+mod dialogs;
+mod engine;
+mod grabber;
+mod model;
+mod net;
+mod platform;
+mod server;
+mod ui;
+
+use eframe::egui;
+use std::path::PathBuf;
+
+fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let val = |n: &str| args.iter().position(|a| a == n).and_then(|p| args.get(p + 1).cloned());
+    let shot = val("--screenshot").map(PathBuf::from);
+    let screen = val("--screen").unwrap_or_default();
+    let demo = shot.is_some();
+    let tray = args.iter().any(|a| a.eq_ignore_ascii_case("/tray"));
+
+    let e = engine::Engine::new(demo);
+    if !demo {
+        let inc = server::parse_args(&args);
+        if !server::start(&e) && server::forward(&e.token, &inc) {
+            return Ok(()); // a copy is already running and took the command
+        }
+        e.start_ticker();
+        watch_clipboard(&e);
+        if !inc.show {
+            server::accept(&e, inc);
+        }
+    }
+
+    let (px, w, h) = platform::icon();
+    let mut vp = egui::ViewportBuilder::default()
+        .with_title(if demo { "Parallel Download Manager (check)" } else { platform::TITLE })
+        .with_inner_size([800.0, 427.0])
+        .with_min_inner_size([520.0, 320.0])
+        .with_icon(egui::IconData { rgba: px, width: w, height: h });
+    if demo {
+        vp = vp.with_active(false);
+        #[cfg(windows)]
+        {
+            vp = vp.with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        }
+    }
+    if tray && !demo {
+        vp = vp.with_active(false);
+    }
+    #[allow(unused_mut)]
+    let mut opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
+    let e2 = e.clone();
+    eframe::run_native("parallel-download-manager", opts, Box::new(move |cc| {
+        let mut a = ui::App::new(cc, e2, shot, &screen);
+        a.hide_first = tray && !demo;
+        Ok(Box::new(a))
+    }))?;
+    e.stop_all();
+    e.save();
+    Ok(())
+}
+
+fn watch_clipboard(e: &std::sync::Arc<engine::Engine>) {
+    let e = e.clone();
+    std::thread::spawn(move || {
+        let mut last = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            if !e.state().options.clipboard {
+                continue;
+            }
+            let Ok(t) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) else { continue };
+            if t == last {
+                continue;
+            }
+            last = t.clone();
+            let t = t.trim().to_string();
+            let o = e.opts();
+            let host = model::host_of(&t);
+            if model::is_link(&t) && model::ext_in(&model::name_from_url(&t), &o.auto_exts) && !o.skip_sites.split_whitespace().any(|s| model::site_matches(s, &host)) {
+                e.push(engine::Ev::Add(engine::Incoming { url: t, ..Default::default() }));
+                platform::show(true);
+            }
+        }
+    });
+}

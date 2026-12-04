@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Parallel Download Manager
+GenericName=Download Manager
+Comment=Download files in parallel parts
+Exec=pdm %U
+Icon=pdm
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=pdm

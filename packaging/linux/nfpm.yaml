@@ -1,0 +1,23 @@
+# .deb and .rpm, built by package.sh with nfpm (https://nfpm.goreleaser.com).
+# ${STAGE} is filled in by package.sh; VERSION and NFPM_ARCH come from the environment.
+name: pdm
+arch: ${NFPM_ARCH}
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: PDM maintainers
+description: Parallel Download Manager - downloads files in parallel parts.
+homepage: https://github.com/myominnoo/idm-myo
+contents:
+  - src: ${STAGE}/usr/
+    dst: /usr/
+    type: tree
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libxkbcommon0
+  rpm:
+    depends:
+      - gtk3
+      - libxkbcommon

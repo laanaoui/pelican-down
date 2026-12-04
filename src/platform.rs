@@ -10,10 +10,24 @@ pub fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("PDM_HOME") {
         return PathBuf::from(p);
     }
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("ParallelDownloadManager")
+    // portable.txt beside the program keeps everything in a folder next to it
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
+        if dir.join("portable.txt").is_file() {
+            return dir.join("PDMData");
+        }
+    }
+    let home = || std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("ParallelDownloadManager")
+    } else if cfg!(target_os = "macos") {
+        home().join("Library/Application Support/ParallelDownloadManager")
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home().join(".local/share"))
+            .join("pdm")
+    }
 }
 
 fn hex(b: &[u8]) -> String {

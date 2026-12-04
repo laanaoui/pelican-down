@@ -1,0 +1,3 @@
+This file turns on portable mode: Parallel Download Manager keeps its settings
+and lists in the PDMData folder next to pdm.exe instead of %APPDATA%.
+Delete this file to go back to the normal place.

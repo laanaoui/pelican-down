@@ -71,6 +71,8 @@ pub enum Ev {
     Complete(u64),
     Failed,
     Show,
+    /// From the tray icon.
+    #[cfg_attr(not(windows), allow(dead_code))]
     AddEmpty,
     Note(String),
 }

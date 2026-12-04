@@ -31,6 +31,41 @@ pub fn addon_version() -> String {
 /// Browser and add-on version seen last.
 pub static SEEN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 
+/// Another download manager's add-on that is switched on in the same browser.
+pub static RIVAL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// Sites that never get the video bar.
+const PANEL_SKIP: &str = "*.gstatic.com media.tenor.co media*.giphy.com";
+
+fn running() -> bool {
+    ask("GET /ping").is_some_and(|r| r.contains("pdm-ok"))
+}
+/// The browser starts the program this way to reach it while it's closed: one
+/// message in, one answer out, each after its length.
+pub fn native_host() {
+    let mut len = [0u8; 4];
+    let (mut i, mut o) = (std::io::stdin(), std::io::stdout());
+    if i.read_exact(&mut len).is_err() || u32::from_le_bytes(len) > 4096 {
+        return;
+    }
+    let mut b = vec![0u8; u32::from_le_bytes(len) as usize];
+    if i.read_exact(&mut b).is_err() {
+        return;
+    }
+    let mut ok = running();
+    if !ok && serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|j| j["cmd"] == "start") {
+        platform::start_hidden();
+        for _ in 0..60 {
+            std::thread::sleep(Duration::from_millis(200));
+            ok = running();
+            if ok {
+                break;
+            }
+        }
+    }
+    let r = serde_json::json!({ "ok": ok }).to_string();
+    let _ = o.write_all(&(r.len() as u32).to_le_bytes()).and_then(|_| o.write_all(r.as_bytes())).and_then(|_| o.flush());
+}
+
 fn ask(head: &str) -> Option<String> {
     let mut s = TcpStream::connect(("127.0.0.1", port())).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
@@ -174,6 +209,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let old = v.is_empty() && ua.contains("Chrome/") && (ext || get("sec-fetch-site") == "none");
         if (!v.is_empty() || old) && v.len() < 20 {
             let v = if old { "1.0".to_string() } else { v };
+            *RIVAL.lock().unwrap() = percent_encoding::percent_decode_str(&get("x-pdm-rival")).decode_utf8_lossy().chars().take(80).collect();
             *SEEN.lock().unwrap() = Some((me.to_string(), v.clone()));
             // add-ons never reload themselves: a browser may leave them switched off
             let stale = v != addon_version();
@@ -183,7 +219,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
                 platform::show(true);
             }
         }
-        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
+        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites,"panel_skip":PANEL_SKIP});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;

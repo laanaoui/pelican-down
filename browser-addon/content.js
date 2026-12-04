@@ -6,7 +6,9 @@
   const signal = life.signal;
   globalThis.pdmPanel = { stop() { life.abort(); clearInterval(tick); hide(); } };
   const ask = m => { try { return chrome.runtime.sendMessage(m).catch(() => null); } catch { return Promise.resolve(null); } };
-  const MIN_W = 200, MIN_H = 110;
+  const MIN_W = 200;
+  const sound = v => v.localName === "audio";
+  const minH = v => sound(v) ? 20 : 110;
   const closed = new WeakMap(); // video -> the address it was closed for
   let host, root, video, menu, timer, tick, open = false;
   const CSS = `:host { all: initial }
@@ -67,7 +69,7 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   function place() {
     if (!host || !video) return;
     const r = video.getBoundingClientRect();
-    if (!video.isConnected || r.width < MIN_W || r.height < MIN_H || r.bottom < 40 || r.top > innerHeight || r.right < 60) { host.style.display = "none"; return; }
+    if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) { host.style.display = "none"; return; }
     host.style.display = "block";
     const w = host.offsetWidth || 190, tall = 34;
     // above the picture when there is room, otherwise just inside its corner
@@ -86,7 +88,7 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     const bar = document.createElement("div");
     bar.className = "bar";
     const go = button("", "", "go", () => { open = !open; open ? fill() : drop(); });
-    go.append(document.createElement("i"), "Download this video");
+    go.append(document.createElement("i"), sound(v) ? "Download this sound" : "Download this video");
     go.setAttribute("aria-haspopup", "menu");
     bar.append(go,
       button("?", "About this bar", "small", () => { open = true; show([words("Pick a version to hand it to Parallel Download Manager. The bar can be turned off there, in Options, General.")]); }),
@@ -96,8 +98,8 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     place();
   }
   // what the add-on's other half knows; an older one left running answers less
-  async function panel() {
-    const p = await ask({ cmd: "panel" });
+  async function panel(wake) {
+    const p = await ask({ cmd: "panel", wake });
     if (p) return p;
     const app = await ask({ cmd: "ping" });
     const media = await ask({ cmd: "media" });
@@ -120,14 +122,14 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   const mb = n => n ? ", " + (n / 1048576).toFixed(1) + " MB" : "";
   async function fill() {
     const v = video;
-    const info = await panel();
+    const info = await panel(true);
     if (!root || v !== video) return;
     if (!info) return show([words("The add-on was updated. Reload this page; if that does not help, press the round arrow on the add-on's card at chrome://extensions.")]);
-    if (!info.app) return show([words("Parallel Download Manager isn't running. Start it and try again.")]);
+    if (!info.app) return show([words("Parallel Download Manager couldn't be started. Start it and try again.")]);
     const list = info.media.slice();
     const src = v.currentSrc;
-    for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || "MP4", h: 0, size: 0 });
-    for (const x of list) if (x.url === src && !x.h) x.h = v.videoHeight;
+    for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || (sound(v) ? "MP3" : "MP4"), h: 0, size: 0 });
+    for (const x of list) if (x.url === src && !x.h) x.h = v.videoHeight || 0;
     if (!list.length) return show([words("This site sends the video in protected or split pieces, so there is no single file to download.")]);
     const title = clean(info.title || document.title);
     const ext = x => x.kind.toLowerCase();
@@ -155,11 +157,11 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     if (signal.aborted) return;
     if (host && !host.isConnected) hide();
     let best, area = 0;
-    for (const v of document.querySelectorAll("video")) {
+    for (const v of document.querySelectorAll("video, audio[controls]")) {
       const r = v.getBoundingClientRect();
       const a = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
       const ready = v.currentSrc || v.srcObject || v.readyState > 0 || sources(v).length;
-      if (ready && r.width >= MIN_W && r.height >= MIN_H && a > area && closed.get(v) !== key(v)) { best = v; area = a * (v.paused ? 1 : 2); }
+      if (ready && r.width >= MIN_W && r.height >= minH(v) && a > area && closed.get(v) !== key(v)) { best = v; area = a * (v.paused ? 1 : 2); }
     }
     if (!best) { if (host && !open) hide(); return; }
     if (best !== video) {
@@ -179,6 +181,6 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   addEventListener("pointerdown", e => { if (open && host && !e.composedPath().includes(host)) { open = false; drop(); } }, { capture: true, signal });
   addEventListener("keydown", e => { if (open && e.key === "Escape") { open = false; drop(); } }, { capture: true, signal });
   // only pages with a video pay for the slow check that follows layout changes
-  tick = setInterval(() => { if (!document.hidden && (host || document.querySelector("video"))) soon(0); }, 1200);
+  tick = setInterval(() => { if (!document.hidden && (host || document.querySelector("video, audio[controls]"))) soon(0); }, 1200);
   soon(600);
 })();

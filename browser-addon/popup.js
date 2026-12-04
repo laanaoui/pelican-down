@@ -2,6 +2,24 @@
   const $ = i => document.getElementById(i);
   const app = await chrome.runtime.sendMessage({ cmd: "ping" });
   $("s").textContent = app ? "Connected to the program." : "The program isn't running.";
+  if (!app) {
+    $("w").hidden = false;
+    $("w").onclick = async () => {
+      $("s").textContent = "Starting...";
+      const j = await chrome.runtime.sendMessage({ cmd: "wake" });
+      $("s").textContent = j ? "Connected to the program." : "Couldn't start it. Open the program once yourself, then try again.";
+      $("w").hidden = !!j;
+    };
+  }
+  const other = await chrome.runtime.sendMessage({ cmd: "rival" });
+  if (other) {
+    $("r").hidden = false;
+    $("r").firstChild.textContent = other.name + " is also on and may take the same downloads.";
+    $("r").lastChild.onclick = async () => {
+      try { await chrome.management.setEnabled(other.id, false); $("r").hidden = true; }
+      catch { $("r").firstChild.textContent = "Chrome didn't allow it. Switch " + other.name + " off on the extensions page."; }
+    };
+  }
   const st = await chrome.storage.local.get("paused");
   $("p").checked = !!st.paused;
   $("p").onchange = () => chrome.storage.local.set({ paused: $("p").checked });
@@ -14,7 +32,7 @@
     b.title = x.url;
     b.onclick = async () => {
       const ok = await chrome.runtime.sendMessage({ cmd: "send", url: x.url, page: tab.url });
-      $("s").textContent = ok ? "Sent to the program." : "The program isn't running.";
+      $("s").textContent = ok ? "Sent to the program." : "The program couldn't be started.";
     };
     $("m").append(b);
   }

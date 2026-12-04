@@ -1,0 +1,86 @@
+{
+    "version":  1,
+    "values":  [
+                   {
+                       "group":  "capture",
+                       "name":  "types taken automatically",
+                       "source":  "string 0x712508, function 0x5c9b30",
+                       "value":  "3GP 7Z AAC ACE AIF APK ARJ ASF AVI BIN BZ2 EXE GZ GZIP IMG ISO LZH M4A M4V MKV MOV MP3 MP4 MPA MPE MPEG MPG MSI MSU OGG OGV PDF PLJ PPS PPT QT R0* R1* RA RAR RM RMVB SEA SIT SITX TAR TIF TIFF WAV WMA WMV Z ZIP"
+                   },
+                   {
+                       "group":  "categories",
+                       "name":  "compressed types",
+                       "source":  "function 0x4ca4d0",
+                       "value":  "zip rar r0* r1* arj gz sit sitx sea ace bz2 7z"
+                   },
+                   {
+                       "group":  "categories",
+                       "name":  "document types",
+                       "source":  "function 0x4ca4d0",
+                       "value":  "doc pdf ppt pps docx pptx"
+                   },
+                   {
+                       "group":  "categories",
+                       "name":  "music types",
+                       "source":  "function 0x4ca4d0",
+                       "value":  "mp3 wav wma mpa ram ra aac aif m4a tsa"
+                   },
+                   {
+                       "group":  "categories",
+                       "name":  "program types",
+                       "source":  "function 0x4ca4d0",
+                       "value":  "exe msi"
+                   },
+                   {
+                       "group":  "categories",
+                       "name":  "video types",
+                       "source":  "function 0x4ca4d0",
+                       "value":  "avi mpg mpe mpeg asf wmv mov qt rm mp4 flv m4v webm ogv ogg mkv ts tsv"
+                   },
+                   {
+                       "group":  "download",
+                       "name":  "connections",
+                       "source":  "setting MaxConnectionsNumber",
+                       "value":  8
+                   },
+                   {
+                       "group":  "dial-up",
+                       "unit":  "s",
+                       "name":  "redial wait",
+                       "source":  "setting mRedialTime",
+                       "value":  30
+                   },
+                   {
+                       "group":  "add-on",
+                       "name":  "download paused until decided",
+                       "source":  "add-on background.js, downloads.onCreated",
+                       "value":  true
+                   },
+                   {
+                       "group":  "add-on",
+                       "name":  "sites without the video bar",
+                       "source":  "setting PanelExceptionServers",
+                       "value":  "*.gstatic.com media.tenor.co media*.giphy.com"
+                   },
+                   {
+                       "group":  "add-on",
+                       "unit":  "s",
+                       "name":  "longest pause before a download goes on",
+                       "estimated":  true,
+                       "value":  20
+                   },
+                   {
+                       "group":  "download",
+                       "unit":  "s",
+                       "name":  "time-out",
+                       "estimated":  true,
+                       "value":  30
+                   },
+                   {
+                       "group":  "download",
+                       "name":  "tries",
+                       "estimated":  true,
+                       "value":  20
+                   }
+               ]
+}

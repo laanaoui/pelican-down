@@ -9,10 +9,13 @@
   p { margin: 0 0 10px }
   h2 { font-size: 12px; font-weight: 600; margin: 12px 0 6px }
   button { display: block; width: 100%; margin: 4px 0; padding: 6px 10px; text-align: left; border: 1px solid #8886; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  [hidden] { display: none !important }
   button:hover { border-color: #0d7490 }
 </style>
 <h1>Parallel Download Manager</h1>
 <p id="s" role="status">Checking...</p>
+<button id="w" hidden>Start the program</button>
+<div id="r" hidden><p></p><button>Switch it off</button></div>
 <label><input type="checkbox" id="p"> Let the browser download files itself</label>
 <h2>Media on this page</h2>
 <div id="m"></div>

@@ -18,6 +18,7 @@ suppaftp = "6"
 arboard = "3"
 percent-encoding = "2"
 getrandom = "0.3"
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.19"

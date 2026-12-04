@@ -1,20 +1,42 @@
 const APP = "http://127.0.0.1:41777";
+const HOST = "com.paralleldm.link";
 let keys = { name: "", at: 0 };
 
 const VERSION = chrome.runtime.getManifest().version;
+// Another download manager's add-on would take the same files.
+const RIVALS = ["ngpampappnmepgilojfohadhhmbhlaek", "llbjbkhnmlidjebalopleeepgdfgcpec"];
+async function rival() {
+  for (const id of RIVALS) {
+    const x = await chrome.management.get(id).catch(() => null);
+    if (x && x.enabled) return { id, name: x.name };
+  }
+  return null;
+}
 async function ping() {
+  const other = await rival();
   let j = null;
   try {
-    const r = await fetch(APP + "/ping", { headers: { "X-PDM-Addon": VERSION }, signal: AbortSignal.timeout(3000) });
+    const r = await fetch(APP + "/ping", { headers: { "X-PDM-Addon": VERSION, "X-PDM-Rival": other ? encodeURIComponent(other.name) : "" }, signal: AbortSignal.timeout(3000) });
     j = await r.json();
   } catch {}
   if (!j || j.app !== "pdm-ok") j = null;
+  if (j) chrome.storage.local.set({ app: j });
   chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
-  chrome.action.setBadgeText({ text: !j ? "off" : j.addon_ready && j.addon_ready !== VERSION ? "new" : "" });
-  chrome.action.setTitle({ title: j ? "Parallel Download Manager" : "Parallel Download Manager isn't running" });
+  chrome.action.setBadgeText({ text: !j ? "off" : j.addon_ready && j.addon_ready !== VERSION ? "new" : other ? "2x" : "" });
+  chrome.action.setTitle({ title: !j ? "Parallel Download Manager isn't running" : other ? other.name + " is also on and may take the same downloads" : "Parallel Download Manager" });
   return j;
 }
+// Starts the program through the helper it registered, when it isn't running.
+let starting = null;
+async function wake() {
+  const j = await ping();
+  if (j) return j;
+  starting = starting || chrome.runtime.sendNativeMessage(HOST, { cmd: "start" }).catch(() => null).finally(() => { starting = null; });
+  const r = await starting;
+  return r && r.ok ? ping() : null;
+}
 async function post(body) {
+  if (!await wake()) return false;
   try {
     const r = await fetch(APP + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) });
     return r.ok;
@@ -27,18 +49,34 @@ async function send(url, referer, filename) {
 }
 const fileName = p => (p || "").split(/[\\/]/).pop();
 const extOf = s => { try { const p = new URL(s).pathname; const i = p.lastIndexOf("."); return i < 0 ? "" : p.slice(i + 1).toLowerCase(); } catch { return ""; } };
-const onSite = (host, list) => (list || "").split(/\s+/).filter(Boolean).some(x => { x = x.replace(/^\*\./, ""); return host === x || host.endsWith("." + x); });
+const onSite = (host, list) => (list || "").split(/\s+/).filter(Boolean).some(x => {
+  x = x.replace(/^\*\./, "");
+  if (x.includes("*")) return new RegExp("^" + x.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i").test(host);
+  return host === x || host.endsWith("." + x);
+});
 const onAddr = (url, list) => (list || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean)
   .some(x => new RegExp("^" + x.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i").test(url));
 // "r0*" in the list stands for r00, r01 ...
 const listed = (ext, list) => (list || "").toLowerCase().split(/\s+/).some(x => x && (x === ext || x.endsWith("*") && ext.startsWith(x.slice(0, -1))));
+
+// Files that answer a submitted form can't be asked for again, so the browser keeps them.
+const forms = new Map();
+chrome.webRequest.onBeforeRequest.addListener(d => {
+  if (d.method !== "POST") return;
+  forms.set(d.requestId, { url: d.url, at: Date.now() });
+  for (const [k, v] of forms) if (v.at < Date.now() - 120000) forms.delete(k);
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame", "other"] });
+chrome.webRequest.onBeforeRedirect.addListener(d => { forms.delete(d.requestId); }, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame", "other"] });
+const fromForm = url => [...forms.values()].some(v => v.url === url && v.at > Date.now() - 120000);
 
 // ---- downloads: decided before the browser asks where to save ----
 async function take(d) {
   const url = d.finalUrl || d.url;
   if (!/^https?:/.test(url) || d.incognito || d.byExtensionId) return false;
   if ((await chrome.storage.local.get("paused")).paused) return false;
-  const app = await ping();
+  if (fromForm(url)) return false;
+  // with the program closed, its last known settings decide whether to start it
+  const app = await ping() || (await chrome.storage.local.get("app")).app;
   if (!app || !app.capture) return false;
   const key = Date.now() - keys.at < 4000 ? keys.name : "";
   if (key && key === app.prevent) return false;
@@ -50,15 +88,30 @@ async function take(d) {
   }
   return send(url, d.referrer, fileName(d.filename));
 }
+const wanted = d => /^https?:/.test(d.finalUrl || d.url) && !d.incognito && !d.byExtensionId;
+const held = new Map(); // downloads stopped until it's decided who takes them
+async function release(id) {
+  const h = held.get(id);
+  held.delete(id);
+  if (!h || !await h) return; // the pause first has to have happened
+  try { await chrome.downloads.resume(id); } catch {}
+}
+chrome.downloads.onCreated.addListener(d => {
+  if (d.state !== "in_progress" || d.startTime && Date.parse(d.startTime) < Date.now() - 10000 || !wanted(d)) return;
+  held.set(d.id, chrome.downloads.pause(d.id).then(() => true, () => false));
+  // nothing stays stopped, whatever happens
+  setTimeout(() => release(d.id), 20000);
+});
 chrome.downloads.onDeterminingFilename.addListener((d, suggest) => {
   // the browser's copy is only dropped once the program has accepted the link
   take(d).then(async ok => {
     if (ok) {
+      held.delete(d.id);
       try { await chrome.downloads.cancel(d.id); } catch {}
       try { suggest(); } catch {}
       try { await chrome.downloads.erase({ id: d.id }); } catch {}
-    } else suggest();
-  }).catch(() => suggest());
+    } else { suggest(); release(d.id); }
+  }).catch(() => { suggest(); release(d.id); });
   return true;
 });
 
@@ -66,14 +119,18 @@ chrome.downloads.onDeterminingFilename.addListener((d, suggest) => {
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: "pdm", title: "Download with PDM", contexts: ["page", "frame", "link", "image", "video", "audio", "selection"], documentUrlPatterns: ["http://*/*", "https://*/*"] });
-  // pages already open get the panel too
-  for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
-    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
 });
+// pages already open get the panel too, also after being switched off and on
+(async () => {
+  if ((await chrome.storage.session.get("in")).in) return;
+  await chrome.storage.session.set({ in: true });
+  for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
+    if (!t.discarded) chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
+})();
 async function tell(tab, text) {
   try { await chrome.tabs.sendMessage(tab.id, { cmd: "note", text }, { frameId: 0 }); } catch {}
 }
-const OFF = "Parallel Download Manager isn't running. Start it and try again.";
+const OFF = "Parallel Download Manager couldn't be started. Start it and try again.";
 chrome.contextMenus.onClicked.addListener(async (i, tab) => {
   const page = i.frameUrl || i.pageUrl || (tab && tab.url);
   const one = [i.srcUrl, i.linkUrl].find(u => u && /^(https?|ftp):/.test(u));
@@ -168,10 +225,12 @@ chrome.runtime.onMessage.addListener((m, s, done) => {
     if (m.cmd === "key") { keys = { name: m.name, at: Date.now() }; done(true); }
     else if (m.cmd === "media") done(await media(tab));
     else if (m.cmd === "ping") done(await ping());
+    else if (m.cmd === "wake") done(await wake());
+    else if (m.cmd === "rival") done(await rival());
     else if (m.cmd === "panel") {
-      const app = await ping();
+      const app = m.wake ? await wake() : await ping();
       const host = (() => { try { return new URL(s.tab.url).hostname; } catch { return ""; } })();
-      done({ on: app ? !!app.panels && !onSite(host, app.skip) : true, app: !!app, media: await media(tab), title: s.tab && s.tab.title });
+      done({ on: app ? !!app.panels && !onSite(host, app.skip) && !onSite(host, app.panel_skip) : true, app: !!app, media: await media(tab), title: s.tab && s.tab.title });
     }
     else if (m.cmd === "send") done(await send(m.url, m.page || (s.tab && s.tab.url), m.name || ""));
     else if (m.cmd === "sendall") done(await post({ url: "", links: m.links }));

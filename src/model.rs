@@ -245,7 +245,7 @@ impl Default for Options {
         Options {
             run_at_startup: false, browser_capture: true, clipboard: false, close_to_tray: true,
             auto_exts: "3GP 7Z AAC ACE AIF APK ARJ ASF AVI BIN BZ2 EXE GZ GZIP IMG ISO LZH M4A M4V MKV MOV MP3 MP4 MPA MPE MPEG MPG MSI MSU OGG OGV PDF PLJ PPS PPT QT R0* R1* RA RAR RM RMVB SEA SIT SITX TAR TIF TIFF WAV WMA WMV Z ZIP".into(),
-            skip_sites: "*.update.microsoft.com download.windowsupdate.com *.download.windowsupdate.com".into(), max_conn: 8, conn_exceptions: String::new(), quota_on: false, quota_mb: 200,
+            skip_sites: "*.update.microsoft.com download.windowsupdate.com *.download.windowsupdate.com siteseal.thawte.com ecom.cimetz.com *.voice2page.com".into(), max_conn: 8, conn_exceptions: String::new(), quota_on: false, quota_mb: 200,
             quota_hours: 5, temp: platform::data_dir().join("temp"), show_info: true, show_progress: true,
             progress_minimized: false, show_complete: true, server_time: false, duplicate: 0,
             timeout: 30, retries: 20, virus_exe: String::new(), virus_args: String::new(),
@@ -262,11 +262,11 @@ impl Default for Options {
             dial_on: false, dial_save: false, redial: 1, redial_wait: 30, sound_start: String::new(), sound_start_on: false,
             big_toolbar: true, show_categories: true, drop_target: false,
             categories: vec![
-                c("Compressed", "zip rar r0* r1* arj gz sit sitx sea ace bz2 7z tar xz"),
-                c("Documents", "doc docx pdf ppt pptx pps xls xlsx txt epub rtf odt"),
-                c("Music", "mp3 wav wma mpa ram ra aac aif m4a ogg flac opus"),
-                c("Programs", "exe msi msu apk appx"),
-                c("Video", "avi mpg mpe mpeg asf wmv mov qt rm mp4 flv m4v webm ogv ogg mkv 3gp ts m3u8"),
+                c("Compressed", "zip rar r0* r1* arj gz sit sitx sea ace bz2 7z"),
+                c("Documents", "doc pdf ppt pps docx pptx"),
+                c("Music", "mp3 wav wma mpa ram ra aac aif m4a tsa"),
+                c("Programs", "exe msi"),
+                c("Video", "avi mpg mpe mpeg asf wmv mov qt rm mp4 flv m4v webm ogv ogg mkv ts tsv m3u8"),
                 Category { name: "General".into(), exts: String::new(), sites: String::new(), dir: d, remember: false },
             ],
         }

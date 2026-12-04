@@ -579,5 +579,6 @@ pub(super) fn write_addon(d: &Path) -> std::io::Result<()> {
     ] {
         std::fs::write(d.join(n), b)?;
     }
+    platform::register_host(d);
     Ok(())
 }

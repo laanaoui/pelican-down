@@ -240,6 +240,49 @@ pub fn close_other_copies() {
         let _ = quiet(&mut Command::new("taskkill")).args(["/F", "/IM", &n, "/FI", &format!("PID ne {me}")]).status();
     }
 }
+/// Starts this program beside the clock, without the pipes a browser gave us.
+pub fn start_hidden() {
+    #[cfg(windows)]
+    unsafe {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+        for h in [std::io::stdin().as_raw_handle(), std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+            SetHandleInformation(h as _, HANDLE_FLAG_INHERIT, 0);
+        }
+    }
+    use std::process::Stdio;
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = Command::new(exe).arg("/tray").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    }
+}
+/// The id Chromium browsers give an unpacked add-on in this folder.
+pub fn addon_id(dir: &Path) -> String {
+    use sha2::Digest;
+    let b: Vec<u8> = dir.to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
+    sha2::Sha256::digest(b)[..16].iter().flat_map(|x| [x >> 4, x & 15]).map(|x| (b'a' + x) as char).collect()
+}
+/// Lets the add-on in this folder (and only that) start the program.
+pub fn register_host(dir: &Path) {
+    // tests use their own name, never the person's entry
+    let test = std::env::var("PDM_HOST").ok();
+    if std::env::var_os("PDM_HOME").is_some() && test.is_none() {
+        return;
+    }
+    let name = test.unwrap_or("com.paralleldm.link".into());
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut dirs = vec![dir.to_path_buf()];
+    dirs.extend(exe.ancestors().skip(1).map(|p| p.join("browser-addon")).filter(|p| p.join("manifest.json").exists()));
+    let who: Vec<String> = dirs.iter().map(|d| format!("chrome-extension://{}/", addon_id(d))).collect();
+    let j = serde_json::json!({"name": name, "description": "Starts Parallel Download Manager", "path": exe, "type": "stdio", "allowed_origins": who});
+    let file = data_dir().join("native-host.json");
+    if std::fs::write(&file, j.to_string()).is_err() {
+        return;
+    }
+    for b in [r"Google\Chrome", r"Microsoft\Edge", "Chromium"] {
+        let key = format!(r"HKCU\Software\{b}\NativeMessagingHosts\{name}");
+        let _ = quiet(Command::new("reg").args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file)).spawn();
+    }
+}
 /// Opens the add-ons page of a browser ("chrome" or "msedge").
 pub fn extensions_page(browser: &str) {
     let page = if browser == "chrome" { "chrome://extensions/" } else { "edge://extensions/" };

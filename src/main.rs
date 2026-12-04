@@ -15,6 +15,10 @@ use std::path::PathBuf;
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a.starts_with("chrome-extension://")) {
+        server::native_host();
+        return Ok(());
+    }
     let val = |n: &str| args.iter().position(|a| a == n).and_then(|p| args.get(p + 1).cloned());
     let shot = val("--screenshot").map(PathBuf::from);
     let screen = val("--screen").unwrap_or_default();

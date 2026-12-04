@@ -588,6 +588,10 @@ impl App {
                     crate::chrome::glyph(ui.painter(), r, mark, ui.visuals().text_color());
                     ui.strong(text);
                 });
+                let rival = crate::server::RIVAL.lock().unwrap().clone();
+                if !rival.is_empty() {
+                    ui.colored_label(ui.visuals().warn_fg_color, format!("{rival} is also switched on in that browser and may take the same downloads. Switch one of the two off."));
+                }
                 ui.add_space(4.0);
                 let make = |go: &dyn Fn()| more::write_addon(&dir).map(|_| go());
                 let mut res = Ok(());
@@ -613,7 +617,7 @@ impl App {
                     }
                 });
                 ui.label("4. Reload the page you want to download from. This window then says Connected.");
-                ui.weak("Another download manager's add-on can take the same files; switch it off while using this one. YouTube videos are sent in protected or split pieces and can't be saved.");
+                ui.weak("The add-on starts this program when it is closed. Another download manager's add-on can take the same files; switch it off while using this one. YouTube videos are sent in protected or split pieces and can't be saved.");
                 if let Err(e) = res {
                     self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
                 }

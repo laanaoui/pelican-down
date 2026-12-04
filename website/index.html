@@ -26,7 +26,7 @@
 </head>
 <body>
   <header class="bar">
-    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="28" height="28"> Pelican Suite</a>
+    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="28" height="28"> Pelican Down</a>
     <div class="right">
       <nav>
         <a href="#features">Features</a>
@@ -75,6 +75,29 @@
         <article class="card"><h3>Queues and schedules</h3><p>Group downloads, start and stop them at set times, set a speed limit or a daily data limit.</p></article>
         <article class="card"><h3>Your way</h3><p>One clean window with its own title bar, Simple or Advanced view, a sun and moon theme switch, categories with their own folders, proxies, sign-ins and VPNs.</p></article>
       </div>
+      <!-- screenshots of the current version, taken with: pelican-down --screenshot <file> --screen <wide|progress|addon|scheduler|options> -->
+      <div class="shots">
+        <figure class="shot">
+          <a href="assets/shots/wide.png"><img src="assets/shots/wide.png" alt="Pelican Down's main window: categories and queues in the side list, the list of downloads, and the details of the selected file" width="1280" height="720" loading="lazy"></a>
+          <figcaption><h3>Everything in one window</h3><p>Your downloads sorted into categories and queues, a search box, and the details of the file you pick. Paste an address at the bottom and press Enter.</p></figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="assets/shots/progress.png"><img src="assets/shots/progress.png" alt="A download at 50 percent, with eight connections each filling in its own part of the file" width="900" height="620" loading="lazy"></a>
+          <figcaption><h3>See every part arrive</h3><p>Each connection fills in its own part of the file. Watch the speed and the time left, or hide the details for a small window.</p></figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="assets/shots/addon.png"><img src="assets/shots/addon.png" alt="The Browser add-on window: four steps to connect Chrome or Edge, and the video helper switched on" width="900" height="620" loading="lazy"></a>
+          <figcaption><h3>Browser and videos in four steps</h3><p>Connect Chrome or Edge in four steps. The video helper installs itself and keeps up to date.</p></figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="assets/shots/scheduler.png"><img src="assets/shots/scheduler.png" alt="The Schedule window: a queue with start and stop times, days of the week and what to do when it's done" width="900" height="620" loading="lazy"></a>
+          <figcaption><h3>Download overnight</h3><p>Give a queue a start and a stop time and the days to run. When it's done, Pelican Down can open a file, hang up a VPN or turn off the computer.</p></figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="assets/shots/options.png"><img src="assets/shots/options.png" alt="Settings, General page: browser choices and the view options" width="900" height="620" loading="lazy"></a>
+          <figcaption><h3>Settings that apply at once</h3><p>Choose your browsers, the theme, the text size and how the list looks. There's nothing to save: every change takes effect right away.</p></figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="download" class="section">
@@ -102,10 +125,11 @@
       <h2>The Pelican Suite</h2>
       <p class="sub">Four apps, one look. Pelican Down is the first; the others are on the way.</p>
       <div class="suite">
-        <figure><img src="assets/pelican-launcher.png" alt="" width="160" height="160"><figcaption>Pelican Launcher<small>Soon</small></figcaption></figure>
+        <!-- when an app comes out: remove class="soon" and change its label to <small class="ready">Available</small> -->
+        <figure class="soon"><img src="assets/pelican-launcher.png" alt="" width="160" height="160"><figcaption>Pelican Launcher<small>Soon</small></figcaption></figure>
         <figure><img src="assets/pelican-down.png" alt="" width="160" height="160"><figcaption>Pelican Down<small class="ready">Available</small></figcaption></figure>
-        <figure><img src="assets/pelican-stats.png" alt="" width="160" height="160"><figcaption>Pelican Stats<small>Soon</small></figcaption></figure>
-        <figure><img src="assets/pelican-field.png" alt="" width="160" height="160"><figcaption>Pelican Field<small>Soon</small></figcaption></figure>
+        <figure class="soon"><img src="assets/pelican-stats.png" alt="" width="160" height="160"><figcaption>Pelican Stats<small>Soon</small></figcaption></figure>
+        <figure class="soon"><img src="assets/pelican-field.png" alt="" width="160" height="160"><figcaption>Pelican Field<small>Soon</small></figcaption></figure>
       </div>
     </section>
 

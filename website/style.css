@@ -95,14 +95,26 @@ h2 { margin: 0 0 12px; font: 700 clamp(32px, 4vw, 52px)/1.1 var(--display); lett
 .suite figcaption { margin-top: 12px; font-size: 19px; color: var(--soft) }
 .suite small { display: block; margin-top: 2px; color: var(--quiet); font: 500 12px var(--mono); letter-spacing: .16em; text-transform: uppercase }
 .suite small.ready { color: var(--accent) }
+/* apps not out yet are shown in grey; drop "soon" from an app when it becomes available */
+.suite figure.soon img { filter: grayscale(1); opacity: .5 }
+.suite figure.soon figcaption { color: var(--quiet) }
+.suite figure.soon:hover img { transform: none }
+
+.shots { display: grid; gap: 56px; margin-top: 64px }
+.shot { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 40px; align-items: center; margin: 0 }
+.shot:nth-child(even) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) }
+.shot:nth-child(even) a { order: 2 }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); box-shadow: 0 24px 60px var(--shadow) }
+.shot figcaption h3 { margin: 0 0 10px; font: 600 24px var(--text) }
+.shot figcaption p { margin: 0; color: var(--soft) }
 
 .share-row { display: inline-flex; flex-wrap: wrap; border: 1.5px solid var(--line-strong) }
 .share-row > * { display: inline-flex; align-items: center; gap: 12px; padding: 20px 26px; border: 0; border-left: 1.5px solid var(--line-strong); background: none; color: var(--ink); text-decoration: none; font: 700 15px var(--mono); letter-spacing: .18em; text-transform: uppercase; cursor: pointer }
 .share-row > span:first-child { border-left: 0; color: var(--quiet); cursor: default }
 .share-row > a:hover, .share-row > button:hover { background: var(--hover) }
 .right { display: flex; align-items: center; gap: 26px }
-.theme { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1.5px solid var(--line-strong); background: none; color: var(--ink); cursor: pointer }
-.theme:hover { background: var(--hover); border-color: var(--ink) }
+.theme { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer }
+.theme:hover { background: var(--hover) }
 .theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .theme .sun { display: none }
 :root[data-theme="light"] .theme .sun { display: block }
@@ -120,5 +132,7 @@ footer { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wr
   .row { grid-template-columns: 1fr 1fr }
   .row span:last-child { grid-column: 1 / -1 }
   .btn { padding: 18px 28px }
+  .shot, .shot:nth-child(even) { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  .shot:nth-child(even) a { order: 0 }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }

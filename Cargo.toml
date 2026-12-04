@@ -1,10 +1,10 @@
 [package]
 name = "pelican-down"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Pelican Down: a fast download manager for Windows, macOS and Linux that splits each file into parallel parts, with a Chrome/Edge add-on and a video helper."
 repository = "https://github.com/myominnoo/pelican-down"
-homepage = "https://github.com/myominnoo/pelican-down"
+homepage = "https://myominnoo.github.io/pelican-down/"
 readme = "README.md"
 keywords = ["download-manager", "downloader", "egui", "yt-dlp", "desktop"]
 categories = ["network-programming", "gui"]

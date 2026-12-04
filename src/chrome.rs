@@ -66,22 +66,23 @@ impl App {
                 }
                 self.update_chip(ui);
                 // right to left: the theme sits just before Settings, then Simple/Advanced, then Limit
-                if wide > 900.0 {
-                    let mut t = self.opts.theme;
-                    if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
-                        self.opts.theme = t;
-                        self.save_opts();
-                        self.set_look(ui.ctx());
-                    }
+                let mut t = self.opts.theme;
+                if look::theme_toggle(ui, &mut t) {
+                    self.opts.theme = t;
+                    self.save_opts();
+                    self.set_look(ui.ctx());
                 }
-                if wide > 700.0 && look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
+                if wide > 760.0 && look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
                     self.save_opts();
                 }
-                if wide > 960.0 {
+                if wide > 900.0 {
                     self.limit_chip(ui);
                 }
-                ui.add_space(6.0);
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.quick(ui));
+                if wide > 1040.0 {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(Label::new(RichText::new(self.title()).color(p.quiet)).truncate());
+                    });
+                }
             });
         });
     }
@@ -116,25 +117,6 @@ impl App {
         ctx.set_cursor_icon(cur);
         if ctx.input(|i| i.pointer.primary_pressed()) {
             ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
-        }
-    }
-    /// Add download, Add batch, Get site files and Schedule, with their words when they fit.
-    fn quick(&mut self, ui: &mut Ui) {
-        let all = [("Add", "Add download", Act::Add), ("Batch", "Add batch", Act::Batch), ("Site", "Get site files", Act::Grabber), ("Schedule", "Schedule", Act::Scheduler)];
-        ui.spacing_mut().item_spacing.x = 2.0;
-        let need: f32 = all.iter().map(|a| look::action_width(ui, a.1, true) + 2.0).sum();
-        let words = ui.available_width() >= need;
-        let mut act = None;
-        for (icon, t, a) in all {
-            if ui.available_width() < 30.0 {
-                break;
-            }
-            if look::action(ui, icon, t, words).clicked() {
-                act = Some(a);
-            }
-        }
-        if let Some(a) = act {
-            self.act(a);
         }
     }
     /// "Update to 1.2.0" when a newer version is out; its progress while it installs.
@@ -181,118 +163,8 @@ impl App {
         });
     }
     fn menus(&mut self, ui: &mut Ui) {
-        let mut act = None;
-        ui.menu_button("Menu", |ui| {
-            for (t, a) in [("Add download", Act::Add), ("Add batch", Act::Batch), ("Add from clipboard", Act::Paste), ("Get site files", Act::Grabber)] {
-                if pick(ui, t) {
-                    act = Some(a);
-                }
-            }
-            ui.separator();
-            if pick(ui, "Import list...") {
-                self.import();
-            }
-            ui.menu_button("Export list", |ui| {
-                if pick(ui, "Text file...") {
-                    self.export(false);
-                }
-                if pick(ui, "Exchange file (.ef2)...") {
-                    self.export(true);
-                }
-            });
-            ui.separator();
-            ui.menu_button("View", |ui| self.view_menu(ui));
-            if pick(ui, "Find...  (Ctrl+F)") {
-                self.open(Kind::Find);
-            }
-            if pick(ui, "Find next  (F3)") {
-                self.find_next();
-            }
-            if pick(ui, "Schedule") {
-                act = Some(Act::Scheduler);
-            }
-            if pick(ui, "Settings") {
-                act = Some(Act::Options);
-            }
-            ui.separator();
-            if pick(ui, "Exit") {
-                self.quit();
-            }
-        });
-        ui.menu_button("Help", |ui| {
-            for (t, n) in [
-                ("Get started", "1. Copy an address.\n2. Paste it in the box at the bottom.\n3. Press Enter.\n\nDouble-click a download to see its details. Right-click it for more actions."),
-                ("Queues and schedule", "1. Right-click a download. Select Add to queue.\n2. Open Schedule.\n3. Set the start time and the stop time.\n\nA sync queue gets a file again when the file on the server changes."),
-                ("Site files", "1. Select Get site files.\n2. Enter the start page.\n3. Select the file types.\n4. Select the files. Press Download.\n\nSave the project to use it again."),
-                ("Tips", "Type in Search to make the list shorter.\nClick a column name to sort the list.\nDrop a text file on the window to add its addresses."),
-            ] {
-                if pick(ui, t) {
-                    self.open(Kind::Note(n.into()));
-                }
-            }
-            ui.separator();
-            if pick(ui, "Browser add-on") {
-                self.open(Kind::Addon);
-            }
-            if pick(ui, "Cancel shutdown") {
-                platform::cancel_shutdown();
-            }
-            if pick(ui, "Tell a friend") {
-                act = Some(Act::Tell);
-            }
-            ui.separator();
-            if pick(ui, "Check for updates") {
-                crate::update::check(&self.e, false);
-                self.open(Kind::About);
-            }
-            if pick(ui, "About") {
-                self.open(Kind::About);
-            }
-        });
-        if let Some(a) = act {
-            self.act(a);
-        }
-    }
-    fn view_menu(&mut self, ui: &mut Ui) {
-        let mut ch = false;
-        ch |= ui.checkbox(&mut self.opts.show_categories, "Wide side list").changed();
-        ch |= ui.checkbox(&mut self.opts.details, "Details panel").changed();
-        ch |= ui.checkbox(&mut self.opts.drop_target, "Drop target").changed();
-        ch |= ui.checkbox(&mut self.opts.close_to_tray, "Run in the tray after close").changed();
-        ui.separator();
-        ui.menu_button("Sort by", |ui| {
-            if pick(ui, "Date added") {
-                self.sort = None;
-            }
-            for (c, t) in [(0, "Name"), (2, "Size"), (3, "Status"), (6, "Last try"), (7, "Note")] {
-                if pick(ui, t) {
-                    self.sort = Some((c, true));
-                }
-            }
-        });
-        if pick(ui, "Columns...") {
-            self.open(Kind::Columns);
-        }
-        ui.menu_button("Buttons", |ui| {
-            ch |= ui.radio_value(&mut self.opts.big_toolbar, true, "Icon and word").changed();
-            ch |= ui.radio_value(&mut self.opts.big_toolbar, false, "Icon only").changed();
-        });
-        ui.menu_button("Text size", |ui| {
-            for (n, t) in [(11.0, "Small"), (12.0, "Normal"), (14.0, "Large"), (16.0, "Extra large")] {
-                ch |= ui.radio_value(&mut self.opts.font, n, t).changed();
-            }
-        });
-        ui.menu_button("Language", |ui| {
-            let _ = ui.radio(true, "English");
-        });
-        ui.menu_button("Theme", |ui| {
-            for (n, t) in [(0u8, "Auto"), (1, "Light"), (2, "Dark")] {
-                ch |= ui.radio_value(&mut self.opts.theme, n, t).changed();
-            }
-        });
-        if ch {
-            self.save_opts();
-            self.set_look(ui.ctx());
+        if ui.button("Browser add-on").on_hover_text("Set up the Chrome and Edge add-on").clicked() {
+            self.open(Kind::Addon);
         }
     }
     pub fn set_look(&self, ctx: &Context) {
@@ -319,6 +191,34 @@ impl App {
         });
         let low = ui.available_height() - 44.0;
         ScrollArea::vertical().id_salt("side").max_height(low).auto_shrink([false, false]).show(ui, |ui| {
+            for (icon, t, a) in [
+                ("Add", "Add download", Act::Add),
+                ("Batch", "Add batch", Act::Batch),
+                ("Copy", "Add from clipboard", Act::Paste),
+                ("Site", "Get site files", Act::Grabber),
+                ("Schedule", "Schedule", Act::Scheduler),
+            ] {
+                if look::nav(ui, icon, t, false, false).clicked() {
+                    self.act(a);
+                }
+            }
+            if look::nav(ui, "Lower", "Import list", false, false).clicked() {
+                self.import();
+            }
+            let r = look::nav(ui, "Up", "Export list", false, false);
+            let id = ui.make_persistent_id("export");
+            if r.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(id));
+            }
+            popup_below_widget(ui, id, &r, PopupCloseBehavior::CloseOnClick, |ui| {
+                ui.set_min_width(170.0);
+                if ui.add(Button::new("Text file...").frame(false)).clicked() {
+                    self.export(false);
+                }
+                if ui.add(Button::new("Exchange file (.ef2)...").frame(false)).clicked() {
+                    self.export(true);
+                }
+            });
             let head = |ui: &mut Ui, t: &str| {
                 ui.add_space(8.0);
                 if wide {
@@ -479,6 +379,14 @@ impl App {
                 if ui.add(Button::new("Start all").frame(false)).clicked() {
                     let v: Vec<u64> = self.e.state().items.iter().filter(|i| i.status != Status::Complete).map(|i| i.id).collect();
                     v.into_iter().for_each(|i| self.e.start(i));
+                }
+                ui.separator();
+                let key = if cfg!(target_os = "macos") { "Cmd+F" } else { "Ctrl+F" };
+                if ui.add(Button::new("Find...").shortcut_text(key).frame(false)).clicked() {
+                    self.open(Kind::Find);
+                }
+                if ui.add(Button::new("Find next").shortcut_text("F3").frame(false)).clicked() {
+                    self.find_next();
                 }
             });
         });

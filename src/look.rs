@@ -329,26 +329,33 @@ pub fn tool(ui: &mut Ui, icon: &str, t: &str, on: bool, small: bool) -> Response
     ui.painter().galley(pos2(r.left() + 29.0, r.center().y - g.size().y / 2.0), g, ink);
     resp
 }
-/// How wide a title-bar action is with its word (`words`) or with only its icon.
-pub fn action_width(ui: &Ui, t: &str, words: bool) -> f32 {
-    if words { ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(12.5), Color32::WHITE).size().x + 38.0 } else { 30.0 }
-}
-/// A flat action in the title bar: an icon and, when there is room, its word.
-pub fn action(ui: &mut Ui, icon: &str, t: &str, words: bool) -> Response {
+/// The theme as three icons side by side: Auto (follows the system), Light (sun) and Dark (moon).
+/// Laid out left to right in any row; true when the choice changed.
+pub fn theme_toggle(ui: &mut Ui, v: &mut u8) -> bool {
     let p = pal(ui);
-    let (r, resp) = ui.allocate_exact_size(vec2(action_width(ui, t, words), 28.0), Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t));
-    if resp.hovered() {
-        ui.painter().rect_filled(r, 7.0, p.hover);
-    }
-    focus_ring(ui, &resp, r, 7.0);
-    glyph(ui.painter(), pos2(r.left() + 15.0, r.center().y), icon, p.ink);
-    if !words {
-        return resp.on_hover_text(t);
-    }
-    let g = ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(12.5), p.ink);
-    ui.painter().galley(pos2(r.left() + 29.0, r.center().y - g.size().y / 2.0), g, p.ink);
-    resp
+    let mut ch = false;
+    Frame::NONE.fill(p.side).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::same(1)).show(ui, |ui| {
+        ui.allocate_ui_with_layout(vec2(84.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (k, icon, t) in [(0u8, "Auto", "Theme: follow the system"), (1, "Sun", "Theme: light"), (2, "Moon", "Theme: dark")] {
+                let on = *v == k;
+                let (r, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+                resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t));
+                if on {
+                    ui.painter().rect(r, 7.0, p.card, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, 7.0, p.hover);
+                }
+                focus_ring(ui, &resp, r, 7.0);
+                glyph(ui.painter(), r.center(), icon, if on { p.ink } else { p.quiet });
+                if resp.on_hover_text(t).clicked() && !on {
+                    *v = k;
+                    ch = true;
+                }
+            }
+        });
+    });
+    ch
 }
 /// Minimise, maximise or close, at the right end of the title bar (Windows and Linux).
 pub fn window_button(ui: &mut Ui, icon: &str, tip: &str, close: bool) -> Response {
@@ -514,6 +521,33 @@ pub fn glyph(p: &Painter, c: Pos2, name: &str, ink: Color32) {
         "Close" => {
             pen(&[(-4.0, -4.0), (4.0, 4.0)]);
             pen(&[(4.0, -4.0), (-4.0, 4.0)]);
+        }
+        "Sun" => {
+            ring(3.0);
+            for n in 0..8 {
+                let a = n as f32 * std::f32::consts::FRAC_PI_4;
+                let d = vec2(a.cos(), a.sin());
+                p.line_segment([c + d * 5.0, c + d * 6.8], st);
+            }
+        }
+        "Moon" => {
+            // a crescent: the outer arc and a smaller inner arc cut from the right
+            let outer: Vec<Pos2> = (0..=24).map(|n| 0.95 + n as f32 * (2.0 * std::f32::consts::PI - 1.9) / 24.0).map(|t| at(t.cos() * 6.0, t.sin() * 6.0)).collect();
+            let a = outer[0];
+            let b = outer[outer.len() - 1];
+            let m = at(-1.0, 0.0);
+            let inner: Vec<Pos2> = (0..=16).map(|n| n as f32 / 16.0).map(|t| {
+                let q = b.lerp(m, t);
+                q.lerp(m.lerp(a, t), t)
+            }).collect();
+            let mut line = outer;
+            line.extend(inner.into_iter().skip(1));
+            p.add(Shape::line(line, st));
+        }
+        "Auto" => {
+            ring(6.0);
+            let half: Vec<Pos2> = (0..=16).map(|n| -std::f32::consts::FRAC_PI_2 + n as f32 * std::f32::consts::PI / 16.0).map(|t| at(t.cos() * 6.0, t.sin() * 6.0)).collect();
+            p.add(Shape::convex_polygon(half, ink, Stroke::NONE));
         }
         "Min" => pen(&[(-5.0, 0.0), (5.0, 0.0)]),
         "Max" => boxy(-4.5, -4.5, 4.5, 4.5, 0.5),

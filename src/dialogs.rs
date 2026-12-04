@@ -373,11 +373,26 @@ impl App {
                             }
                             return;
                         }
-                        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                            if !self.body(ui, kind) {
-                                open = false;
-                            }
+                        let fit = matches!(kind, Kind::Progress(_));
+                        let used = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                if !self.body(ui, kind) {
+                                    open = false;
+                                }
+                            })
+                            .response
+                            .rect
+                            .height()
                         });
+                        // the progress window fits what it shows: hiding the details or picking a
+                        // shorter tab closes the empty space below the buttons, on every system
+                        if fit {
+                            let want = (used.inner + 28.0).round().max(110.0);
+                            let now = ctx.input(|i| i.viewport().inner_rect).map(|r| r.size());
+                            if let Some(now) = now.filter(|s| (s.y - want).abs() > 1.5) {
+                                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(now.x, want)));
+                            }
+                        }
                     });
                     if ctx.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) {
                         open = false;
@@ -412,7 +427,7 @@ impl App {
             Kind::Links(_) => ("Add batch", 640.0, 500.0),
             Kind::Progress(p) => {
                 let (n, f) = name(p.id);
-                return (format!("{}{n}", f.map(|f| format!("{:.0}% ", f * 100.0)).unwrap_or_default()), vec2(540.0, 560.0));
+                return (format!("{}{n}", f.map(|f| format!("{:.0}% ", f * 100.0)).unwrap_or_default()), vec2(540.0, 360.0));
             }
             Kind::Complete(_) => ("Download done", 480.0, 210.0),
             Kind::Props(_) => ("Properties", 540.0, 520.0),
@@ -426,7 +441,7 @@ impl App {
             Kind::Delete(..) => ("Delete", 420.0, 140.0),
             Kind::Note(_) => ("Pelican Down", 420.0, 150.0),
             Kind::Addon => ("Browser add-on", 580.0, 480.0),
-            Kind::About => ("About", 400.0, 190.0),
+            Kind::About => ("About", 400.0, 214.0),
         };
         (t.into(), vec2(w, h))
     }
@@ -610,6 +625,7 @@ impl App {
                 if !line.is_empty() {
                     ui.add(Label::new(line).wrap());
                 }
+                ui.hyperlink_to("myominnoo.github.io/pelican-down", crate::update::SITE);
                 if s.checking || crate::update::busy() {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
                 }

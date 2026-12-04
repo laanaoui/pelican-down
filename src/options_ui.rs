@@ -63,7 +63,8 @@ fn pick_row(ui: &mut Ui, t: &str, w: f32, v: &mut String, all: &[&str]) -> bool 
     })
 }
 fn pick_theme(ui: &mut Ui, v: &mut u8) {
-    row(ui, "Theme", 220.0, |ui| crate::look::seg(ui, v, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]));
+    let t = match v { 1 => "Light", 2 => "Dark", _ => "Follow the system" };
+    row(ui, &format!("Theme: {t}"), 92.0, |ui| crate::look::theme_toggle(ui, v));
 }
 fn area(ui: &mut Ui, id: &str, v: &mut String, h: f32) {
     ScrollArea::vertical().id_salt(id).max_height(h + 4.0).show(ui, |ui| {
@@ -113,7 +114,6 @@ impl App {
                 });
                 foot(ui, |ui| {
                     keep = !primary(ui, true, "Close");
-                    quiet(ui, "Changes apply at once.");
                 });
             },
         );
@@ -142,8 +142,30 @@ impl App {
             switch_row(ui, &mut o.link_menu, "Show the command in the right-click menu");
         });
         card(ui, |ui| {
-            caption(ui, "Look");
+            caption(ui, "View");
             pick_theme(ui, &mut o.theme);
+            row(ui, "Text size", 300.0, |ui| seg(ui, &mut o.font, &[(11.0, "Small"), (12.0, "Normal"), (14.0, "Large"), (16.0, "Extra large")]));
+            row(ui, "Buttons", 220.0, |ui| seg(ui, &mut o.big_toolbar, &[(true, "Icon and word"), (false, "Icon only")]));
+            let sorts: [(Option<(usize, bool)>, &str); 6] = [(None, "Date added"), (Some((0, true)), "Name"), (Some((2, true)), "Size"), (Some((3, true)), "Status"), (Some((6, true)), "Last try"), (Some((7, true)), "Note")];
+            let now = sorts.iter().find(|s| s.0.map(|x| x.0) == self.sort.map(|x| x.0)).map_or("Date added", |s| s.1);
+            row(ui, "Sort the list by", 150.0, |ui| {
+                ComboBox::from_id_salt("sort-by").selected_text(now).width(140.0).show_ui(ui, |ui| {
+                    for (k, t) in sorts {
+                        if ui.selectable_label(t == now, t).clicked() {
+                            self.sort = k;
+                        }
+                    }
+                });
+            });
+            row(ui, "Columns in the list", 90.0, |ui| {
+                if button(ui, "Choose") {
+                    self.open(Kind::Columns);
+                }
+            });
+            switch_row(ui, &mut o.show_categories, "Wide side list");
+            switch_row(ui, &mut o.details, "Details panel");
+            switch_row(ui, &mut o.drop_target, "Drop target");
+            row(ui, "Language", 150.0, |ui| quiet(ui, "English"));
         });
         card(ui, |ui| {
             caption(ui, "Keys");
@@ -154,9 +176,61 @@ impl App {
         card(ui, |ui| {
             caption(ui, crate::platform::OS);
             switch_row(ui, &mut o.run_at_startup, if cfg!(windows) { "Start with Windows" } else { "Start when I log in" });
-            switch_row(ui, &mut o.close_to_tray, if cfg!(windows) { "Run in the tray after close" } else { "Keep running in the Dock after close" });
+            switch_row(ui, &mut o.close_to_tray, crate::platform::KEEP_RUNNING);
             switch_row(ui, &mut o.clipboard, "Add addresses from the clipboard");
+            row(ui, "Turn off the computer later", 120.0, |ui| {
+                if button(ui, "Cancel shutdown") {
+                    crate::platform::cancel_shutdown();
+                }
+            });
+            row(ui, "Stop every download and close Pelican Down", 90.0, |ui| {
+                if button(ui, "Quit") {
+                    self.quit();
+                }
+            });
+        });
+        card(ui, |ui| {
+            caption(ui, "Updates");
             switch_row(ui, &mut o.update_check, "Look for new versions of Pelican Down");
+            let s = crate::update::status();
+            let line = if !s.doing.is_empty() {
+                s.doing.clone()
+            } else if s.checking {
+                "Looking for updates...".into()
+            } else if !s.error.is_empty() {
+                s.error.clone()
+            } else if let Some(r) = &s.newer {
+                format!("Version {} is out.", r.version)
+            } else if s.checked {
+                "This is the latest version.".into()
+            } else {
+                String::new()
+            };
+            if s.checking || crate::update::busy() {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+            }
+            ui.horizontal(|ui| {
+                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                if !line.is_empty() {
+                    quiet(ui, line);
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if button(ui, "About") {
+                        self.open(Kind::About);
+                    }
+                    if button(ui, "Website") {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::SITE));
+                    }
+                    let busy = s.checking || crate::update::busy();
+                    if let Some(r) = s.newer.as_ref().filter(|_| !busy) {
+                        if button(ui, if crate::update::can_install(r) { "Update now" } else { "Open download page" }) {
+                            crate::update::install(&self.e, ui.ctx());
+                        }
+                    } else if button_if(ui, !busy, "Check for updates") {
+                        crate::update::check(&self.e, false);
+                    }
+                });
+            });
         });
     }
 }

@@ -30,7 +30,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/app.png" alt="Pelican Down's main window: a list of finished downloads with their sizes and dates, categories on the left, and Simple/Advanced and Auto/Light/Dark switches in the toolbar" width="100%">
+  <img src="docs/images/app.png" alt="Pelican Down's main window: a list of finished downloads with their sizes and dates, categories on the left, and the Simple/Advanced switch and the theme icons in the title bar" width="100%">
   <br>
   <sub>The main window in the Advanced view: every download with its size, status and speed, categories on the left, and an address box to paste into.</sub>
 </p>
@@ -90,12 +90,20 @@
 - **Get site files:** fetch the files a web page links to.
 - **Proxies:** none, the system's, a configuration script or your own server; sign-ins per site;
   dial-up and VPN connections before downloading.
-- **Simple and Advanced views**, an **Auto / Light / Dark** theme and four text sizes.
+- **One title bar:** the window's title bar is Pelican Down's own bar, with **Browser add-on**,
+  the speed limit, **Simple / Advanced**, the theme and **Settings**. Drag it to move the window;
+  double-click it to maximise. The side list starts with Add download, Add batch, Add from
+  clipboard, Get site files, Schedule, Import list and Export list. **Find** and **Find next** are
+  under **More** above the list; the view choices (text size, buttons, sorting, columns, panels)
+  are in Settings > General > View.
+- **Simple and Advanced views**, a theme switch with three icons (half circle: follow the system,
+  sun: light, moon: dark) and four text sizes.
 - **Sounds** when a download finishes or fails, **start at login**, **shut down when done**.
 - **Updates itself:** it looks for a new version at the start and twice a day (Settings > General).
   An **Update to …** button downloads it, checks it against the SHA-256 GitHub publishes, installs
   it and restarts. Copies from a `.deb`, `.rpm`, `.tar.gz`, the portable zip or the disk image
-  itself open the download page instead. **Help > Check for updates** asks at once.
+  itself open the download page instead. **Settings > General > Updates > Check for updates** asks
+  at once; **About** is beside it.
 - **Saved passwords are encrypted:** with Windows' own protection, with a key in the macOS
   Keychain, or with a private key file on Linux. Without protection a password is not saved.
 
@@ -134,7 +142,9 @@ matches the checksum published beside it:
 
 | Feature | Windows | macOS | Linux |
 |---|---|---|---|
-| Close button | Hides to the tray (optional) | Keeps running in the Dock (optional) | Keeps running, minimized (optional) |
+| Title bar | Pelican Down's bar with its own minimise, maximise and close buttons; resize from the edges | Pelican Down's bar under the system's traffic lights | Same as Windows |
+| Close button | Hides to the tray (optional) | Keeps running in the Dock (optional) | Keeps running in the taskbar, minimized (optional) |
+| A link arrives from the browser or clipboard | The window comes to the front | The window comes out of the Dock to the front | The window comes out of the taskbar to the front |
 | Start at login | Registry Run entry | Login item (LaunchAgent) | `~/.config/autostart` |
 | System proxy | Windows settings, including scripts | Network settings (no configuration scripts) | `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` |
 | Dial-up / VPN | Windows connections | Network settings VPNs (`scutil`) | NetworkManager VPNs (`nmcli`) |
@@ -216,7 +226,7 @@ Packages are written to `dist/`. From a Mac you can also cross-build the Windows
 ### Releases
 
 Raise `version` in `Cargo.toml`, push, then push a matching tag
-(`git tag v1.1.0 && git push origin v1.1.0`). The Release workflow builds every package on
+(`git tag v1.2.0 && git push origin v1.2.0`). The Release workflow builds every package on
 Windows, macOS and Linux and publishes them on the Releases page.
 
 ### Website

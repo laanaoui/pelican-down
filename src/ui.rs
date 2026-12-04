@@ -21,7 +21,7 @@ pub enum View {
 }
 #[derive(Clone, Copy, PartialEq)]
 pub enum Act {
-    Add, Resume, Stop, StopAll, Delete, DeleteDone, Options, Scheduler, Grabber, Tell, Batch, Paste,
+    Add, Resume, Stop, StopAll, Delete, DeleteDone, Options, Scheduler, Grabber, Batch, Paste,
 }
 
 pub struct App {
@@ -188,7 +188,6 @@ impl App {
                 self.open(Kind::links(crate::grabber::find_links(&t)));
             }
             Act::Grabber => self.open(Kind::grab(GrabProject::default(), None)),
-            Act::Tell => self.open(Kind::Note("Give the installer to your friend. Pelican Down sends nothing.".into())),
         }
     }
     pub fn resume(&mut self, id: u64) {

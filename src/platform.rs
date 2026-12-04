@@ -20,6 +20,14 @@ pub fn own_title_bar(vp: eframe::egui::ViewportBuilder) -> eframe::egui::Viewpor
 pub const OWN_WINDOW_BUTTONS: bool = !cfg!(target_os = "macos");
 /// Room left at the start of the top bar for the system's window buttons (macOS traffic lights).
 pub const BAR_INSET: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
+/// What "close to tray" means on this system: Windows has a tray, macOS a Dock, Linux a taskbar.
+pub const KEEP_RUNNING: &str = if cfg!(windows) {
+    "Run in the tray after close"
+} else if cfg!(target_os = "macos") {
+    "Keep running in the Dock after close"
+} else {
+    "Keep running in the taskbar after close"
+};
 /// The system's name, for labels.
 pub const OS: &str = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
 

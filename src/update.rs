@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 const API: &str = "https://api.github.com/repos/myominnoo/pelican-down/releases/latest";
 pub const PAGE: &str = "https://github.com/myominnoo/pelican-down/releases/latest";
+/// Pelican Down's website.
+pub const SITE: &str = "https://myominnoo.github.io/pelican-down/";
 
 #[derive(Clone, Default)]
 pub struct Release {

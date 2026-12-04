@@ -15,7 +15,7 @@ A fast, simple download manager for **Windows, macOS and Linux**. Pelican Down s
 
 ## Download
 
-Get the latest release from the [Releases page](https://github.com/myominnoo/pdm/releases/latest).
+Get the latest release from the [Releases page](https://github.com/myominnoo/pelican-down/releases/latest).
 
 | System | File | Notes |
 |---|---|---|

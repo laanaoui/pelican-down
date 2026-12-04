@@ -21,7 +21,7 @@
     document.querySelectorAll(`.row[data-os="${os}"]`).forEach(r => r.classList.add("mine"));
   }
 
-  fetch("https://api.github.com/repos/myominnoo/pdm/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+  fetch("https://api.github.com/repos/myominnoo/pelican-down/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
     .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(rel => {
       const url = kind => (rel.assets || []).find(a => pick[kind](a.name))?.browser_download_url;

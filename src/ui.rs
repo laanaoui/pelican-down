@@ -42,6 +42,8 @@ pub struct App {
     pub embed: bool,
     pub next_dialog: u64,
     pub hide_first: bool,
+    /// The theme of a screenshot run (`--screenshot`): light unless `--dark` is given.
+    pub shot_theme: u8,
     frames: u32,
     quitting: bool,
     #[cfg(windows)]
@@ -77,7 +79,7 @@ impl App {
         };
         let mut a = App {
             e, view: View::All, sel: BTreeSet::new(), anchor: None, dialogs: vec![], sort: None, find: String::new(), filter: String::new(),
-            entry: String::new(), part: 0, opts, embed: shot.is_some(), shot, next_dialog: 1, hide_first: false, frames: 0, quitting: false,
+            entry: String::new(), part: 0, opts, embed: shot.is_some(), shot, next_dialog: 1, hide_first: false, shot_theme: 1, frames: 0, quitting: false,
             #[cfg(windows)]
             _tray: tray,
         };

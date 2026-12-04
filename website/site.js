@@ -26,6 +26,7 @@
     .then(rel => {
       const url = kind => (rel.assets || []).find(a => pick[kind](a.name))?.browser_download_url;
       document.getElementById("version").textContent = rel.tag_name;
+      document.getElementById("news").textContent = "What's new in " + rel.tag_name;
       document.querySelectorAll("[data-asset]").forEach(a => {
         const u = url(a.dataset.asset);
         if (u) a.href = u;

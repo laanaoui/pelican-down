@@ -28,6 +28,7 @@ fn main() -> eframe::Result {
     let shot = val("--screenshot").map(PathBuf::from);
     let screen = val("--screen").unwrap_or_default();
     let demo = shot.is_some();
+    let dark = args.iter().any(|a| a == "--dark");
     let job = match screen.as_str() {
         "setup" => Some(setup::Job::Install),
         "uninstall" => Some(setup::Job::Uninstall),
@@ -82,6 +83,12 @@ fn main() -> eframe::Result {
     eframe::run_native("pelican-down", opts, Box::new(move |cc| {
         let mut a = ui::App::new(cc, e2, shot, &screen);
         a.hide_first = tray && !demo;
+        if demo {
+            // screenshots for the README and the website: light, or dark with --dark
+            a.shot_theme = if dark { 2 } else { 1 };
+            a.opts.theme = a.shot_theme;
+            a.set_look(&cc.egui_ctx);
+        }
         Ok(Box::new(a))
     }))?;
     e.stop_all();

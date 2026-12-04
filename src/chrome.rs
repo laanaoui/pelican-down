@@ -168,7 +168,7 @@ impl App {
         }
     }
     pub fn set_look(&self, ctx: &Context) {
-        look::theme(ctx, if self.shot.is_none() { self.opts.theme } else { 1 }, self.opts.font);
+        look::theme(ctx, if self.shot.is_none() { self.opts.theme } else { self.shot_theme }, self.opts.font);
     }
     pub fn title(&self) -> String {
         match &self.view {

@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- Screenshots for the README and the website can be taken in the dark theme: add `--dark` to
+  `--screenshot <file> --screen <name>`.
+
 ## 1.2.0
 
 ### Window

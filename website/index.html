@@ -31,6 +31,7 @@
       <nav>
         <a href="#features">Features</a>
         <a href="#download">Download</a>
+        <a href="#faq">Questions</a>
         <a href="#suite">Suite</a>
         <a href="https://github.com/myominnoo/pelican-down">GitHub</a>
       </nav>
@@ -57,10 +58,12 @@
           </a>
         </div>
         <p class="meta" id="get-meta">For Windows, macOS and Linux</p>
-        <a class="small-link" href="#download">All downloads (other systems)</a>
+        <p class="links"><a class="small-link" href="#download">All downloads (other systems)</a> · <a class="small-link" id="news" href="https://github.com/myominnoo/pelican-down/blob/main/CHANGELOG.md">What's new</a></p>
         <p class="note"><b>Coming soon:</b> Pelican Launcher installs every Pelican app and keeps them all up to date. Each app also has its own installers.</p>
       </div>
       <div class="art">
+        <img class="hero-shot on-light" src="assets/shots/wide-light.jpg" alt="Pelican Down's main window: categories and queues in the side list, the list of downloads, and the details of the selected file" width="1280" height="720">
+        <img class="hero-shot on-dark" src="assets/shots/wide-dark.jpg" alt="Pelican Down's main window in the dark theme" width="1280" height="720">
         <img class="hero-icon" src="assets/pelican-down.png" alt="Pelican Down icon: an engraved pelican on a blue tile" width="384" height="384">
       </div>
     </section>
@@ -75,26 +78,36 @@
         <article class="card"><h3>Queues and schedules</h3><p>Group downloads, start and stop them at set times, set a speed limit or a daily data limit.</p></article>
         <article class="card"><h3>Your way</h3><p>One clean window with its own title bar, Simple or Advanced view, a sun and moon theme switch, categories with their own folders, proxies, sign-ins and VPNs.</p></article>
       </div>
-      <!-- screenshots of the current version, taken with: pelican-down --screenshot <file> --screen <wide|progress|addon|scheduler|options> -->
+      <!-- one file, eight parts: an illustration of how Pelican Down downloads (drawn with CSS, not a recording) -->
+      <figure class="parts" aria-label="Illustration: one file split into eight parts, each filling in at its own speed">
+        <div class="parts-file"><span>photos.zip</span><span class="parts-total">8 parts at once</span></div>
+        <div class="parts-bar">
+          <i style="--d:3.1s"></i><i style="--d:2.4s"></i><i style="--d:3.6s"></i><i style="--d:2.8s"></i><i style="--d:3.3s"></i><i style="--d:2.2s"></i><i style="--d:3.9s"></i><i style="--d:2.6s"></i>
+        </div>
+        <figcaption>Each connection fills in its own part of the file, so the whole file arrives sooner.</figcaption>
+      </figure>
+      <!-- screenshots of the current version, light and dark, taken with:
+           pelican-down --screenshot <file.png> --screen <wide|progress|addon|scheduler|options> [--dark]
+           then saved as JPEG (quality 86) to keep the page light -->
       <div class="shots">
         <figure class="shot">
-          <a href="assets/shots/wide.png"><img src="assets/shots/wide.png" alt="Pelican Down's main window: categories and queues in the side list, the list of downloads, and the details of the selected file" width="1280" height="720" loading="lazy"></a>
-          <figcaption><h3>Everything in one window</h3><p>Your downloads sorted into categories and queues, a search box, and the details of the file you pick. Paste an address at the bottom and press Enter.</p></figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="assets/shots/progress.png"><img src="assets/shots/progress.png" alt="A download at 50 percent, with eight connections each filling in its own part of the file" width="900" height="620" loading="lazy"></a>
+          <a class="on-light" href="assets/shots/progress-light.jpg"><img src="assets/shots/progress-light.jpg" alt="A download at 50 percent, with eight connections each filling in its own part of the file" width="900" height="620" loading="lazy" decoding="async"></a>
+          <a class="on-dark" href="assets/shots/progress-dark.jpg"><img src="assets/shots/progress-dark.jpg" alt="A download at 50 percent, with eight connections each filling in its own part of the file" width="900" height="620" loading="lazy" decoding="async"></a>
           <figcaption><h3>See every part arrive</h3><p>Each connection fills in its own part of the file. Watch the speed and the time left, or hide the details for a small window.</p></figcaption>
         </figure>
         <figure class="shot">
-          <a href="assets/shots/addon.png"><img src="assets/shots/addon.png" alt="The Browser add-on window: four steps to connect Chrome or Edge, and the video helper switched on" width="900" height="620" loading="lazy"></a>
+          <a class="on-light" href="assets/shots/addon-light.jpg"><img src="assets/shots/addon-light.jpg" alt="The Browser add-on window: four steps to connect Chrome or Edge, and the video helper switched on" width="900" height="620" loading="lazy" decoding="async"></a>
+          <a class="on-dark" href="assets/shots/addon-dark.jpg"><img src="assets/shots/addon-dark.jpg" alt="The Browser add-on window: four steps to connect Chrome or Edge, and the video helper switched on" width="900" height="620" loading="lazy" decoding="async"></a>
           <figcaption><h3>Browser and videos in four steps</h3><p>Connect Chrome or Edge in four steps. The video helper installs itself and keeps up to date.</p></figcaption>
         </figure>
         <figure class="shot">
-          <a href="assets/shots/scheduler.png"><img src="assets/shots/scheduler.png" alt="The Schedule window: a queue with start and stop times, days of the week and what to do when it's done" width="900" height="620" loading="lazy"></a>
+          <a class="on-light" href="assets/shots/scheduler-light.jpg"><img src="assets/shots/scheduler-light.jpg" alt="The Schedule window: a queue with start and stop times, days of the week and what to do when it's done" width="900" height="620" loading="lazy" decoding="async"></a>
+          <a class="on-dark" href="assets/shots/scheduler-dark.jpg"><img src="assets/shots/scheduler-dark.jpg" alt="The Schedule window: a queue with start and stop times, days of the week and what to do when it's done" width="900" height="620" loading="lazy" decoding="async"></a>
           <figcaption><h3>Download overnight</h3><p>Give a queue a start and a stop time and the days to run. When it's done, Pelican Down can open a file, hang up a VPN or turn off the computer.</p></figcaption>
         </figure>
         <figure class="shot">
-          <a href="assets/shots/options.png"><img src="assets/shots/options.png" alt="Settings, General page: browser choices and the view options" width="900" height="620" loading="lazy"></a>
+          <a class="on-light" href="assets/shots/options-light.jpg"><img src="assets/shots/options-light.jpg" alt="Settings, General page: browser choices and the view options" width="900" height="620" loading="lazy" decoding="async"></a>
+          <a class="on-dark" href="assets/shots/options-dark.jpg"><img src="assets/shots/options-dark.jpg" alt="Settings, General page: browser choices and the view options" width="900" height="620" loading="lazy" decoding="async"></a>
           <figcaption><h3>Settings that apply at once</h3><p>Choose your browsers, the theme, the text size and how the list looks. There's nothing to save: every change takes effect right away.</p></figcaption>
         </figure>
       </div>
@@ -119,6 +132,36 @@
         <p><b>Windows:</b> if SmartScreen warns about an unknown publisher, press More info, then Run anyway.</p>
         <p><b>Linux:</b> make the AppImage executable, then run it. The .deb and .rpm add it to your app menu.</p>
       </details>
+    </section>
+
+    <section id="faq" class="section">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details>
+          <summary>Is it free?</summary>
+          <p>Yes. There's no account, no subscription and no ads, and the code is on GitHub for anyone to read.</p>
+        </details>
+        <details>
+          <summary>Does it collect my data?</summary>
+          <p>No. There is no tracking and nothing about you or your downloads is sent anywhere. Pelican Down contacts the sites you download from, GitHub to look for a new version (you can turn this off in Settings), and, if you use it, the makers of the video helper to install it.</p>
+        </details>
+        <details>
+          <summary>How does it update?</summary>
+          <p>It looks for a new version when it starts and twice a day. Press Update, and it downloads the new version, checks it against the fingerprint (SHA-256) GitHub publishes, installs it and restarts. The .deb, .rpm and disk image copies open the download page instead.</p>
+        </details>
+        <details>
+          <summary>Which browsers work with it?</summary>
+          <p>Chrome, Edge, Brave, Vivaldi, Opera and other Chromium browsers, with the Pelican Down add-on. Firefox and Safari aren't supported yet; you can still paste any address into Pelican Down.</p>
+        </details>
+        <details>
+          <summary>Can it save videos from any site?</summary>
+          <p>It saves plain video files and streaming lists by itself. Sites such as YouTube need the video helper, which Pelican Down installs for you. Save only the videos you have permission to save.</p>
+        </details>
+        <details>
+          <summary>What happens if my connection drops?</summary>
+          <p>When the server allows it, the download carries on from where it stopped, even after a restart. Each part keeps its own place.</p>
+        </details>
+      </div>
     </section>
 
     <section id="suite" class="section">
@@ -149,7 +192,7 @@
   </main>
 
   <footer>
-    <span>Pelican Down is free software. Save only what you have permission to save.</span>
+    <span>Pelican Down is free to use. Save only what you have permission to save.</span>
     <a href="https://github.com/myominnoo/pelican-down/releases">Releases</a>
   </footer>
   <script src="site.js"></script>

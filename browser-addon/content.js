@@ -12,23 +12,25 @@
   const closed = new WeakMap(); // video -> the address it was closed for
   let host, root, video, menu, timer, tick, open = false;
   const CSS = `:host { all: initial }
-.bar, .menu { font: 13px "Segoe UI", system-ui, sans-serif; color: #1c2128; background: #fff; border: 1px solid #c9ced5; border-radius: 8px; box-shadow: 0 3px 12px #0004 }
-.bar { display: flex; align-items: center; overflow: hidden; width: max-content }
+.bar, .menu { font: 12px "Segoe UI", system-ui, sans-serif; color: #111; background: #fafafa; border: 1px solid #c9ced5 }
+.bar { display: flex; align-items: center; gap: 2px; padding: 1px 3px; height: 25px; box-sizing: border-box; width: max-content; background: linear-gradient(#e4eefb, #a9c3e8); border-color: #9db4d6 }
 button { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 10px }
 button:hover { background: #eef1f4 }
 button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
-.go { display: flex; align-items: center; gap: 8px; font-weight: 600 }
-.go i { width: 16px; height: 16px; border-radius: 5px; background: #0d7490; position: relative }
-.go i::after { content: ""; position: absolute; left: 6px; top: 4px; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent }
-.small { border-left: 1px solid #e2e5e9; color: #4a5260; width: 28px; text-align: center; padding: 6px 0 }
-.menu { margin-top: 4px; padding: 4px; max-width: 440px; max-height: 300px; overflow: auto; position: absolute; right: 0 }
-.menu button { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 5px }
+.bar button { height: 20px; border: 1px solid #6f8fc0; border-radius: 4px; background: linear-gradient(#fff, #c5d8f2); padding: 0 }
+.bar button:hover { background: linear-gradient(#fff, #e2edfb) }
+.go { display: flex; align-items: center; gap: 2px }
+.bar .go { padding: 0 10px 0 8px; border-radius: 8px; font: bold 14px Arial, sans-serif; color: #e8501d }
+.go i { width: 0; height: 0; border-left: 14px solid #1fb53a; border-top: 7px solid transparent; border-bottom: 7px solid transparent }
+.bar .small { width: 16px; font: bold 13px/18px Arial, sans-serif; color: #2f4f86; text-align: center }
+.menu { margin-top: 1px; padding: 4px 8px; border-radius: 6px; box-shadow: 0 3px 10px #0003; width: max-content; max-width: 452px; max-height: 320px; overflow: auto; position: absolute; left: 4px }
+.menu.back { left: auto; right: 0 }
+.menu button { display: block; width: 100%; padding: 3px 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px }
 .menu hr { border: 0; border-top: 1px solid #e2e5e9; margin: 4px }
 .menu p { margin: 6px 10px; line-height: 1.4; width: 260px }
 @media (prefers-color-scheme: dark) {
-  .bar, .menu { background: #22262b; color: #e6e9ed; border-color: #3a4047 }
-  button:hover { background: #30353c }
-  .small { color: #b4bac2; border-color: #3a4047 }
+  .menu { background: #22262b; color: #e6e9ed; border-color: #3a4047 }
+  .menu button:hover { background: #30353c }
   .menu hr { border-color: #3a4047 }
 }`;
 
@@ -71,10 +73,10 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     const r = video.getBoundingClientRect();
     if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) { host.style.display = "none"; return; }
     host.style.display = "block";
-    const w = host.offsetWidth || 190, tall = 34;
+    const w = host.offsetWidth || 224, tall = 25;
     // above the picture when there is room, otherwise just inside its corner
     host.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w)) + "px";
-    host.style.top = (r.top >= tall + 60 ? r.top - tall : Math.max(4, r.top + 6)) + "px";
+    host.style.top = (r.top >= tall ? r.top - tall : Math.max(4, r.top + 6)) + "px";
   }
   function build(v) {
     hide();
@@ -117,8 +119,11 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     menu.className = "menu";
     menu.append(...nodes);
     root.append(menu);
+    // the list opens to the right, or back over the page when there is no room
+    const at = host.getBoundingClientRect();
+    menu.classList.toggle("back", at.left + menu.offsetWidth + 8 > innerWidth);
   }
-  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
+  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
   const mb = n => n ? ", " + (n / 1048576).toFixed(1) + " MB" : "";
   async function fill() {
     const v = video;
@@ -130,12 +135,24 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     const src = v.currentSrc;
     for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || (sound(v) ? "MP3" : "MP4"), h: 0, size: 0 });
     for (const x of list) if (x.url === src && !x.h) x.h = v.videoHeight || 0;
-    if (!list.length) return show([words("This site sends the video in protected or split pieces, so there is no single file to download.")]);
+    // nothing whole was seen: the program may know the page's versions
+    if (!list.length || list.every(x => x.only)) {
+      const page = location.href;
+      let r, t = 0;
+      do {
+        if (t) { show([words("Looking for the versions of this video...")]); await new Promise(f => setTimeout(f, 700)); }
+        r = await ask({ cmd: "video", url: page });
+        if (!root || v !== video || !open || page !== location.href) return;
+      } while (r && r.wait && ++t < 140);
+      if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);
+      else if (!list.length) return show([words(r && r.helper === false ? "This site sends picture and sound in split pieces. To download it, install the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, and look under Video helper."
+        : r && r.error ? "No version can be downloaded here. " + r.error : "This site sends the video in protected or split pieces, so there is no single file to download.")]);
+    }
     const title = clean(info.title || document.title);
     const ext = x => x.kind.toLowerCase();
     const send = async x => {
       open = false; drop();
-      if (!await ask({ cmd: "send", url: x.url, name: title + (x.h ? " " + x.h + "p" : "") + "." + ext(x) })) note("Parallel Download Manager didn't answer.");
+      if (!await ask({ cmd: "send", url: x.url, name: x.url.includes("#pdm=") ? "" : title + (x.h ? " " + x.h + "p" : "") + "." + ext(x) })) note("Parallel Download Manager didn't answer.");
     };
     const nodes = [];
     if (list.length > 1) {
@@ -145,23 +162,43 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
       }), document.createElement("hr"));
     }
     list.forEach((x, k) => {
-      const t = `${k + 1}. ${title}, ${x.kind} file${x.h ? ", quality " + x.h + "p" + (x.h >= 720 ? " HD" : "") : ""}${mb(x.size)}${x.only ? " (no sound)" : ""}`;
+      const t = `${k + 1}. ${title}, ${x.kind} file${x.h ? ", quality " + x.h + "p" + (x.h >= 720 ? " HD" : "") : ""}${x.note ? ", " + x.note : ""}${mb(x.size)}${x.only ? " (no sound)" : ""}`;
       const b = button(t, "", "", () => send(x));
       b.title = t;
       nodes.push(b);
     });
     show(nodes);
   }
+  // players also sit inside open components, which a plain search doesn't enter
+  let rooms = [], looked = 0;
+  function players() {
+    if (Date.now() - looked > 4000) {
+      looked = Date.now();
+      rooms = [];
+      const walk = (r, deep) => {
+        for (const e of r.querySelectorAll("*")) if (e.shadowRoot && rooms.length < 300 && deep < 6) { rooms.push(e.shadowRoot); walk(e.shadowRoot, deep + 1); }
+      };
+      walk(document, 0);
+    }
+    return [document, ...rooms].flatMap(r => [...r.querySelectorAll("video, audio[controls]")]);
+  }
+  // a small silent loop without controls is decoration; anything playable counts
+  const player = (v, r) => {
+    if (sound(v)) return r.width >= MIN_W && r.height >= minH(v);
+    if (r.width < MIN_W || r.height < minH(v)) return false;
+    const st = getComputedStyle(v);
+    if (st.visibility === "hidden") return false;
+    return v.controls || v.currentSrc || v.srcObject || v.readyState > 0 || v.poster || sources(v).length > 0;
+  };
   async function scan() {
     timer = 0;
     if (signal.aborted) return;
     if (host && !host.isConnected) hide();
     let best, area = 0;
-    for (const v of document.querySelectorAll("video, audio[controls]")) {
+    for (const v of players()) {
       const r = v.getBoundingClientRect();
       const a = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
-      const ready = v.currentSrc || v.srcObject || v.readyState > 0 || sources(v).length;
-      if (ready && r.width >= MIN_W && r.height >= minH(v) && a > area && closed.get(v) !== key(v)) { best = v; area = a * (v.paused ? 1 : 2); }
+      if (a > area && player(v, r) && closed.get(v) !== key(v)) { best = v; area = a * (v.paused ? 1 : 2); }
     }
     if (!best) { if (host && !open) hide(); return; }
     if (best !== video) {
@@ -181,6 +218,6 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   addEventListener("pointerdown", e => { if (open && host && !e.composedPath().includes(host)) { open = false; drop(); } }, { capture: true, signal });
   addEventListener("keydown", e => { if (open && e.key === "Escape") { open = false; drop(); } }, { capture: true, signal });
   // only pages with a video pay for the slow check that follows layout changes
-  tick = setInterval(() => { if (!document.hidden && (host || document.querySelector("video, audio[controls]"))) soon(0); }, 1200);
+  tick = setInterval(() => { if (!document.hidden && (host || players().length)) soon(0); }, 1200);
   soon(600);
 })();

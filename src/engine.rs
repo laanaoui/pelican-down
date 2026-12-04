@@ -200,8 +200,13 @@ impl Engine {
         }
     }
     pub fn exit(&self) -> ! {
+        let busy = !self.jobs.lock().unwrap().is_empty();
         self.stop_all();
         self.save();
+        if busy {
+            // helpers a download started are closed by its own thread
+            std::thread::sleep(Duration::from_millis(600));
+        }
         std::process::exit(0)
     }
     pub fn part(&self, id: u64) -> PathBuf {
@@ -320,6 +325,9 @@ impl Engine {
         if let Some(p) = s.items.iter().position(|i| i.id == id) {
             let i = s.items.remove(p);
             let _ = fs::remove_file(part);
+            if crate::video::parse(&i.url).is_some() {
+                let _ = fs::remove_dir_all(crate::video::folder(&s.options, id));
+            }
             if delete_file && i.status == Status::Complete {
                 let _ = fs::remove_file(i.path());
             }
@@ -408,6 +416,9 @@ impl Engine {
                 None => return End::Stopped,
             }
         };
+        if let Some(p) = crate::video::parse(&item.url) {
+            return self.run_video(id, job, &o, &p);
+        }
         let part = o.temp.join(format!("{id}.part"));
         if let Err(e) = fs::create_dir_all(&o.temp) {
             return End::Error(format!("Can't use the temporary folder: {e}"));
@@ -631,6 +642,63 @@ impl Engine {
         End::Done
     }
 
+    fn run_video(&self, id: u64, job: &Arc<Job>, o: &Options, p: &crate::video::Pick) -> End {
+        {
+            let mut l = job.live.lock().unwrap();
+            l.resumable = true;
+            l.msg = "Asking the site...".into();
+            l.conns = vec![Conn { got: 0, info: "Receiving data...".into(), on: true }];
+        }
+        if let Some(i) = self.state().item(id) {
+            i.resumable = true;
+            i.auto_name = false;
+        }
+        let dir = crate::video::folder(o, id);
+        let (a, b) = (self.global.rate.load(Ordering::Relaxed), job.lim.rate.load(Ordering::Relaxed));
+        let rate = if a == 0 || b == 0 { a.max(b) } else { a.min(b) };
+        let got = crate::video::fetch(o, p, &dir, rate, &job.cancel, |new, all, whole| {
+            job.bytes.fetch_add(new, Ordering::Relaxed);
+            {
+                let mut s = self.state();
+                if job.cancel.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Some(i) = s.item(id) {
+                    i.size = whole;
+                }
+            }
+            let mut l = job.live.lock().unwrap();
+            l.msg = "Receiving data...".into();
+            l.size = whole;
+            l.segs = vec![Seg { start: 0, pos: all, end: whole.unwrap_or(u64::MAX), busy: true }];
+            l.conns[0].got = all;
+        });
+        match got {
+            crate::video::Got::Stopped => End::Stopped,
+            crate::video::Got::Failed(m) => End::Error(m),
+            crate::video::Got::File(f) => {
+                let n = fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
+                let ext = f.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                if let Some(i) = self.state().item(id) {
+                    // subtitles and unusual videos can come as another type
+                    let stem = i.name.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(i.name.clone());
+                    if !ext.is_empty() {
+                        i.name = format!("{stem}.{ext}");
+                    }
+                    i.size = Some(n);
+                    i.done = n;
+                    i.segs.clear();
+                }
+                job.live.lock().unwrap().segs.clear();
+                let r = self.place(id, job, &f, o);
+                if matches!(r, End::Done) {
+                    let _ = fs::remove_dir_all(&dir);
+                }
+                r
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn run_hls(&self, id: u64, job: &Arc<Job>, o: &Options, client: &reqwest::blocking::Client, req: &net::Req, part: &Path, from: usize, done: u64) -> End {
         let (parts, mp4) = match net::hls_parts(client, req) {
@@ -812,6 +880,9 @@ impl Engine {
         let Ok(c) = net::client(&o) else { return };
         for id in ids {
             let Some(i) = self.state().get(id).cloned() else { continue };
+            if crate::video::parse(&i.url).is_some() {
+                continue;
+            }
             if let Ok(op) = net::open(&c, &net::Req::from_item(&i, &o), 0, None, "") {
                 if op.size != i.size || op.etag != i.etag || op.modified != i.modified {
                     if let Some(i) = self.state().item(id) {

@@ -227,6 +227,13 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         reply(&mut s, 200, r#"{"app":"pdm-ok"}"#)?;
         e.exit();
     }
+    if line.starts_with("POST /video ") && ext {
+        let page = body.map(|i| i.url).unwrap_or_default();
+        if !page.starts_with("http") || !is_link(&page) {
+            return reply(&mut s, 400, "{}");
+        }
+        return reply(&mut s, 200, &crate::video::list(&e.opts(), &page).to_string());
+    }
     if !(cli || line.starts_with("POST /add ") && ext) {
         return reply(&mut s, 403, "{}");
     }

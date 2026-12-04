@@ -9,6 +9,7 @@ mod net;
 mod platform;
 mod server;
 mod ui;
+mod video;
 
 use eframe::egui;
 use std::path::PathBuf;

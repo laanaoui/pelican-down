@@ -282,7 +282,9 @@ impl App {
             return;
         }
         let probe: Slot<Result<Probe, String>> = Default::default();
-        if !self.e.demo {
+        if let Some(p) = crate::video::parse(&i.url) {
+            *probe.lock().unwrap() = Some(Ok(Probe { size: p.size, name: None, resumable: true }));
+        } else if !self.e.demo {
             let (p, o, r, e) = (probe.clone(), self.opts.clone(), net_req(&i, &self.opts), self.e.clone());
             std::thread::spawn(move || {
                 let v = net::client(&o).and_then(|c| net::open(&c, &r, 0, None, "").map_err(|e| e.text())).map(|o| Probe { size: o.size, name: o.name, resumable: o.ranged });
@@ -411,7 +413,7 @@ impl App {
             Kind::Speed(_) => ("Speed limiter".into(), vec2(360.0, 110.0)),
             Kind::Delete(..) => ("Confirm deletion".into(), vec2(420.0, 130.0)),
             Kind::Note(_) => ("Message".into(), vec2(420.0, 120.0)),
-            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 320.0)),
+            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 390.0)),
             Kind::About => ("About".into(), vec2(400.0, 170.0)),
         }
     }
@@ -617,7 +619,20 @@ impl App {
                     }
                 });
                 ui.label("4. Reload the page you want to download from. This window then says Connected.");
-                ui.weak("The add-on starts this program when it is closed. Another download manager's add-on can take the same files; switch it off while using this one. YouTube videos are sent in protected or split pieces and can't be saved.");
+                ui.weak("The add-on starts this program when it is closed. Another download manager's add-on can take the same files; switch it off while using this one.");
+                ui.separator();
+                let helper = match (crate::video::helper(), crate::video::joiner()) {
+                    (true, true) => "Found. The bar lists every quality of split videos, such as YouTube's.",
+                    (true, false) => "Found, but without ffmpeg only versions that already hold picture and sound together are listed.",
+                    _ => "Not installed. YouTube and similar sites need it: install yt-dlp, and ffmpeg and Deno with it. Only save what you may.",
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("Video helper:");
+                    ui.label(helper);
+                    if ui.button("About yt-dlp").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/yt-dlp/yt-dlp/wiki/Installation"));
+                    }
+                });
                 if let Err(e) = res {
                     self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
                 }

@@ -47,6 +47,13 @@ async function send(url, referer, filename) {
   try { cookies = (await chrome.cookies.getAll({ url })).map(c => c.name + "=" + c.value).join("; "); } catch {}
   return post({ url, referer: referer || "", filename: filename || "", cookies, ua: navigator.userAgent });
 }
+// The versions of a split video, asked of the program; it may say "wait".
+async function versions(url) {
+  try {
+    const r = await fetch(APP + "/video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(5000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
 const fileName = p => (p || "").split(/[\\/]/).pop();
 const extOf = s => { try { const p = new URL(s).pathname; const i = p.lastIndexOf("."); return i < 0 ? "" : p.slice(i + 1).toLowerCase(); } catch { return ""; } };
 const onSite = (host, list) => (list || "").split(/\s+/).filter(Boolean).some(x => {
@@ -233,6 +240,7 @@ chrome.runtime.onMessage.addListener((m, s, done) => {
       done({ on: app ? !!app.panels && !onSite(host, app.skip) && !onSite(host, app.panel_skip) : true, app: !!app, media: await media(tab), title: s.tab && s.tab.title });
     }
     else if (m.cmd === "send") done(await send(m.url, m.page || (s.tab && s.tab.url), m.name || ""));
+    else if (m.cmd === "video") done(await versions(m.url));
     else if (m.cmd === "sendall") done(await post({ url: "", links: m.links }));
     else done(null);
   })();

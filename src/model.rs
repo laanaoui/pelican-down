@@ -458,6 +458,9 @@ pub fn clean_name(s: &str) -> String {
     }
 }
 pub fn name_from_url(u: &str) -> String {
+    if let Some(p) = crate::video::parse(u) {
+        return p.name;
+    }
     let last = url::Url::parse(u).ok().and_then(|u| u.path_segments().and_then(|mut s| s.next_back().map(String::from))).unwrap_or_default();
     let dec = percent_encoding::percent_decode_str(&last).decode_utf8_lossy().to_string();
     let n = clean_name(&dec);

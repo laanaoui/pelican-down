@@ -14,12 +14,12 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | Whether to take it: file types list, then excluded sites, then excluded addresses; the "force" and "prevent" keys win | background.js; list check IDMan.exe 0x551d30 | same order |
 | Forms (POST): the body is sent along so the program can repeat it | background.js | not repeated; the browser keeps such files |
 | Cookies, referrer, user agent go along with each link | background.js | same |
-| Video bar: drawn by the desktop program over the browser; the page script only reports rectangles, kept fresh with resize and intersection watchers (200 ms) | content.js | drawn in the page itself |
-| Elements considered: video, audio, object, embed; the biggest visible one wins | content.js | video and audio with controls |
+| Video bar: drawn by the desktop program over the browser; the page script only reports rectangles, kept fresh with resize and intersection watchers (200 ms) | content.js | drawn in the page itself, above the picture's top right corner (25 px tall), inside it when there is no room |
+| Elements considered: video, audio, object, embed; the biggest visible one wins | content.js | video and audio with controls, also in frames and open components; at least 200 x 110 (estimated) |
 | Sites without the bar: `*.gstatic.com media.tenor.co media*.giphy.com` | default setting | same |
 | Page script is put into every open page on each connect | background.js | once per start of the add-on |
 | Warns about other download add-ons it knows | background.js | warns about the original's own two ids, can switch it off |
-| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt |
+| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt; an optional helper the person installs (yt-dlp, ffmpeg) lists and fetches the versions |
 | Right-click: link, whole page's links, selected links, an entry on the browser's downloads page | background.js | one entry that does the first three (the person's wish) |
 
 ## Program defaults

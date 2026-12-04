@@ -65,7 +65,7 @@ pub fn unprotect(s: &str) -> String {
     crypt(&unhex(s), false).and_then(|v| String::from_utf8(v).ok()).unwrap_or_default()
 }
 
-fn quiet(c: &mut Command) -> &mut Command {
+pub fn quiet(c: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

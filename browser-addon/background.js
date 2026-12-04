@@ -237,7 +237,7 @@ chrome.runtime.onMessage.addListener((m, s, done) => {
     else if (m.cmd === "panel") {
       const app = m.wake ? await wake() : await ping();
       const host = (() => { try { return new URL(s.tab.url).hostname; } catch { return ""; } })();
-      done({ on: app ? !!app.panels && !onSite(host, app.skip) && !onSite(host, app.panel_skip) : true, app: !!app, media: await media(tab), title: s.tab && s.tab.title });
+      done({ on: app ? !!app.panels && !onSite(host, app.skip) && !onSite(host, app.panel_skip) : true, app: !!app, dark: app ? app.dark : undefined, media: await media(tab), title: s.tab && s.tab.title });
     }
     else if (m.cmd === "send") done(await send(m.url, m.page || (s.tab && s.tab.url), m.name || ""));
     else if (m.cmd === "video") done(await versions(m.url));

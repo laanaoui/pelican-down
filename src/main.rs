@@ -91,9 +91,15 @@ fn watch_clipboard(e: &std::sync::Arc<engine::Engine>) {
             }
             last = t.clone();
             let t = t.trim().to_string();
-            let o = e.opts();
-            let host = model::host_of(&t);
-            if model::is_link(&t) && model::ext_in(&model::name_from_url(&t), &o.auto_exts) && !model::addr_in(&t, &o.skip_addrs) && !o.skip_sites.split_whitespace().any(|s| model::site_matches(s, &host)) {
+            if !model::is_link(&t) {
+                continue;
+            }
+            let wanted = {
+                let o = &e.state().options;
+                let host = model::host_of(&t);
+                model::ext_in(&model::name_from_url(&t), &o.auto_exts) && !model::addr_in(&t, &o.skip_addrs) && !o.skip_sites.split_whitespace().any(|s| model::site_matches(s, &host))
+            };
+            if wanted {
                 e.push(engine::Ev::Add(engine::Incoming { url: t, ..Default::default() }));
                 platform::show(true);
             }

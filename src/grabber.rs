@@ -1,7 +1,8 @@
 //! Site grabber: walks a site's pages and lists the files it links to.
 use crate::{engine::Engine, model::*, net};
 use std::collections::{HashSet, VecDeque};
-use std::sync::{atomic::*, Arc, Mutex};
+use regex::Regex;
+use std::sync::{atomic::*, Arc, LazyLock, Mutex};
 
 #[derive(Default)]
 pub struct Crawl {
@@ -14,9 +15,9 @@ pub struct Crawl {
 
 pub fn links(html: &str, base: &str) -> Vec<String> {
     let Ok(base) = url::Url::parse(base) else { return vec![] };
-    let re = regex::Regex::new(r#"(?i)\b(?:href|src|data-src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))"#).unwrap();
+    static ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\b(?:href|src|data-src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))"#).unwrap());
     let mut out = vec![];
-    for c in re.captures_iter(html) {
+    for c in ATTR.captures_iter(html) {
         let s = c.get(1).or(c.get(2)).or(c.get(3)).map(|m| m.as_str()).unwrap_or("").replace("&amp;", "&");
         if let Ok(mut u) = base.join(s.trim()) {
             if matches!(u.scheme(), "http" | "https" | "ftp") {
@@ -47,7 +48,9 @@ fn go(o: &Options, p: &GrabProject, c: &Crawl, e: &Engine) -> Result<(), String>
     let mut seen: HashSet<String> = HashSet::new();
     let mut files: HashSet<String> = HashSet::new();
     let mut q: VecDeque<(String, u32)> = VecDeque::from([(p.start.trim().to_string(), 0)]);
-    let pass = |u: &str, w: &str| w.split_whitespace().any(|x| u.to_lowercase().contains(&x.to_lowercase()));
+    let words = |w: &str| w.to_lowercase().split_whitespace().map(String::from).collect::<Vec<_>>();
+    let (only, never, logout) = (words(&p.include_path), words(&p.exclude), words(&p.logout));
+    let pass = |u: &str, w: &[String]| w.iter().any(|x| u.contains(x.as_str()));
     while let Some((u, depth)) = q.pop_front() {
         if c.stop.load(Ordering::Relaxed) || c.pages.load(Ordering::Relaxed) >= p.max_pages {
             break;
@@ -77,15 +80,15 @@ fn go(o: &Options, p: &GrabProject, c: &Crawl, e: &Engine) -> Result<(), String>
             continue;
         }
         for l in links(&String::from_utf8_lossy(&b), &fin) {
-            let host = host_of(&l);
-            let in_site = p.external || host == home || site_matches(&home, &host);
-            let path = url::Url::parse(&l).map(|u| u.path().to_string()).unwrap_or_default();
-            if ext_in(&path, &p.exts) {
-                let ok = (p.include_path.trim().is_empty() || pass(&l, &p.include_path)) && !pass(&l, &p.exclude);
+            let Ok(u2) = url::Url::parse(&l) else { continue };
+            let (host, path, low) = (u2.host_str().unwrap_or(""), u2.path(), l.to_lowercase());
+            let in_site = p.external || host == home || site_matches(&home, host);
+            if ext_in(path, &p.exts) {
+                let ok = (only.is_empty() || pass(&low, &only)) && !pass(&low, &never);
                 if ok && files.insert(l.clone()) {
                     c.found.lock().unwrap().push(Found { url: l, page: u.clone(), pick: true });
                 }
-            } else if in_site && depth < p.depth && !l.starts_with("ftp") && !pass(&l, &p.logout) {
+            } else if in_site && depth < p.depth && !l.starts_with("ftp") && !pass(&low, &logout) {
                 let e = ext_of(path.rsplit('/').next().unwrap_or(""));
                 if matches!(e.as_str(), "" | "html" | "htm" | "php" | "asp" | "aspx" | "jsp" | "shtml") {
                     q.push_back((l, depth + 1));
@@ -116,15 +119,13 @@ pub fn expand(pattern: &str, letters: bool, from: &str, to: &str, width: usize) 
 }
 /// Web addresses found anywhere in a text.
 pub fn find_links(text: &str) -> Vec<String> {
-    let re = regex::Regex::new(r#"(?:https?|ftp)://[^\s<>"']+"#).unwrap();
-    let mut v: Vec<String> = vec![];
-    for m in re.find_iter(text) {
-        let s = m.as_str().trim_end_matches([',', ';', ')', '.']).to_string();
-        if is_link(&s) && !v.contains(&s) {
-            v.push(s);
-        }
-    }
-    v
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?:https?|ftp)://[^\s<>"']+"#).unwrap());
+    let mut seen = HashSet::new();
+    LINK.find_iter(text)
+        .map(|m| m.as_str().trim_end_matches([',', ';', ')', '.']))
+        .filter(|s| is_link(s) && seen.insert(*s))
+        .map(String::from)
+        .collect()
 }
 
 #[cfg(test)]

@@ -219,7 +219,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
                 platform::show(true);
             }
         }
-        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites,"panel_skip":PANEL_SKIP});
+        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"dark":o.dark,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites,"panel_skip":PANEL_SKIP});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;

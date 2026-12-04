@@ -93,6 +93,10 @@ impl Item {
         self.modified.clear();
         self.status = Status::Paused;
     }
+    /// True when a word (in small letters) is in what the list can be searched by.
+    pub fn holds(&self, word: &str) -> bool {
+        [&self.name, &self.url, &self.desc].iter().any(|t| t.to_lowercase().contains(word))
+    }
     pub fn percent(&self) -> Option<f32> {
         self.size.filter(|s| *s > 0).map(|s| self.done as f32 / s as f32)
     }
@@ -420,10 +424,23 @@ pub fn ext_in(name: &str, list: &str) -> bool {
 }
 /// True when an address matches one of the lines; `*` stands for anything.
 pub fn addr_in(url: &str, list: &str) -> bool {
-    list.lines().map(str::trim).filter(|l| !l.is_empty()).any(|l| {
-        let re = l.split('*').map(regex::escape).collect::<Vec<_>>().join(".*");
-        regex::Regex::new(&format!("(?i)^{re}$")).is_ok_and(|r| r.is_match(url))
-    })
+    let url = url.to_lowercase();
+    list.lines().map(str::trim).filter(|l| !l.is_empty()).any(|l| wild(&l.to_lowercase(), &url))
+}
+fn wild(pattern: &str, text: &str) -> bool {
+    let Some((first, rest)) = pattern.split_once('*') else { return pattern == text };
+    let Some(mut left) = text.strip_prefix(first) else { return false };
+    let mut parts = rest.split('*').peekable();
+    while let Some(p) = parts.next() {
+        if parts.peek().is_none() {
+            return left.ends_with(p);
+        }
+        match left.find(p) {
+            Some(k) => left = &left[k + p.len()..],
+            None => return false,
+        }
+    }
+    true
 }
 pub fn downloads_dir() -> PathBuf {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default();

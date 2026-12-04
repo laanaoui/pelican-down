@@ -51,7 +51,7 @@ fn one(s: Srv, mut c: TcpStream) {
         extra += &format!("Content-Length: {}\r\n", to - from);
     }
     let _ = write!(c, "HTTP/1.1 {st}\r\n{extra}ETag: \"v1\"\r\nConnection: close\r\n\r\n");
-    let lose = s.drop_first.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| v.checked_sub(1)).is_ok();
+    let lose = s.drop_first.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| v.checked_sub(1)).is_ok();
     for (k, ch) in s.data[from..to].chunks(32768).enumerate() {
         if lose && k == 2 {
             return;
@@ -87,7 +87,7 @@ fn eng(tag: &str) -> (Arc<Engine>, PathBuf) {
         ctx: Mutex::new(None),
         demo: false,
         token: String::new(),
-        held: Default::default(),
+        held: Default::default(), saved: Default::default(),
         file: dir.join("s.json"),
     });
     e.start_ticker();

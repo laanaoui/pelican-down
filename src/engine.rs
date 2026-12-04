@@ -2,6 +2,7 @@
 use crate::{model::*, net, platform};
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, OpenOptions};
+use std::hash::{Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::*, Arc, Mutex, MutexGuard};
@@ -102,6 +103,8 @@ pub struct Engine {
     pub demo: bool,
     pub token: String,
     held: Mutex<Vec<u64>>,
+    /// A checksum of the list as it was last written.
+    saved: Mutex<Option<u64>>,
     file: PathBuf,
 }
 
@@ -139,6 +142,7 @@ impl Engine {
             demo,
             token,
             held: Default::default(),
+            saved: Default::default(),
             file,
         });
         if demo {
@@ -157,10 +161,10 @@ impl Engine {
                 mono = Instant::now();
                 e.tick(dt);
                 n += 1;
-                if n % 2 == 0 {
+                if n.is_multiple_of(2) {
                     e.scheduler();
                 }
-                if n % 8 == 0 {
+                if n.is_multiple_of(8) {
                     e.save();
                 }
             }
@@ -188,16 +192,19 @@ impl Engine {
         if self.demo {
             return;
         }
-        let text = serde_json::to_string(&*self.state());
-        // one writer at a time, and never a half-written list
-        static W: Mutex<()> = Mutex::new(());
-        let _g = W.lock().unwrap();
-        if let Ok(t) = text {
-            let tmp = self.file.with_extension("tmp");
-            if fs::write(&tmp, t).is_ok() {
-                let _ = fs::rename(&tmp, &self.file);
-            }
+        // one writer at a time, never a half-written list, and nothing when nothing changed
+        let mut last = self.saved.lock().unwrap();
+        let Ok(t) = serde_json::to_string(&*self.state()) else { return };
+        let sum = {
+            let mut h = std::hash::DefaultHasher::new();
+            t.hash(&mut h);
+            h.finish()
+        };
+        if *last == Some(sum) {
+            return;
         }
+        let tmp = self.file.with_extension("tmp");
+        *last = (fs::write(&tmp, t).is_ok() && fs::rename(&tmp, &self.file).is_ok()).then_some(sum);
     }
     pub fn exit(&self) -> ! {
         let busy = !self.jobs.lock().unwrap().is_empty();
@@ -248,7 +255,7 @@ impl Engine {
             let warn = s.options.quota_warn;
             drop(s);
             if warn {
-            self.push(Ev::Note("The download limit for this period is used up. Downloads continue when it resets.".into()));
+                self.push(Ev::Note("The download limit for this period is used up. Downloads continue when it resets.".into()));
             }
             return;
         }
@@ -923,8 +930,8 @@ impl Engine {
         let mut done = vec![];
         {
             let mut s = self.state();
-            let items: Vec<(u64, Option<String>, Status, u32)> = s.items.iter().map(|i| (i.id, i.queue.clone(), i.status, i.tries)).collect();
-            for q in &mut s.queues {
+            let State { items, queues, .. } = &mut *s;
+            for q in queues {
                 if q.sched && q.last_minute != minute {
                     q.last_minute = minute;
                     let day_ok = if q.daily { q.days[t.weekday().num_days_from_sunday() as usize] } else { q.once == today };
@@ -939,12 +946,12 @@ impl Engine {
                     }
                 }
                 if q.running {
-                    let mine: Vec<_> = items.iter().filter(|i| i.1.as_ref() == Some(&q.name)).collect();
-                    let active = mine.iter().filter(|i| i.2 == Status::Running).count();
+                    let mine: Vec<&Item> = items.iter().filter(|i| i.queue.as_ref() == Some(&q.name)).collect();
+                    let active = mine.iter().filter(|i| i.status == Status::Running).count();
                     let wait: Vec<u64> = mine
                         .iter()
-                        .filter(|i| i.2 == Status::Paused || (i.2 == Status::Error && i.3 <= q.retries))
-                        .map(|i| i.0)
+                        .filter(|i| i.status == Status::Paused || (i.status == Status::Error && i.tries <= q.retries))
+                        .map(|i| i.id)
                         .collect();
                     go.extend(wait.iter().take(q.max_active.max(1).saturating_sub(active)));
                     if active == 0 && wait.is_empty() {
@@ -967,10 +974,12 @@ impl Engine {
                 self.start(id);
             }
         }
-        let o = self.opts();
         for q in done {
-            if o.sound_queue_on {
-                let f = o.sound_queue.clone();
+            let sound = {
+                let o = &self.state().options;
+                o.sound_queue_on.then(|| o.sound_queue.clone())
+            };
+            if let Some(f) = sound {
                 std::thread::spawn(move || platform::sound(&f));
             }
             if !q.open_file.is_empty() {
@@ -1100,7 +1109,9 @@ impl Shared {
                 self.job.bytes.fetch_add(k, Ordering::Relaxed);
                 if let Some(x) = l.conns.get_mut(c) {
                     x.got += k;
-                    x.info = "Receiving data...".into();
+                    if x.info != RECEIVING {
+                        x.info = RECEIVING.into();
+                    }
                 }
                 if full {
                     return Ok(());
@@ -1112,6 +1123,7 @@ impl Shared {
     }
 }
 
+const RECEIVING: &str = "Receiving data...";
 const MIN_SPLIT: u64 = 512 * 1024;
 /// Takes a waiting piece, or the second half of the biggest piece being fetched.
 fn claim(segs: &mut Vec<Seg>) -> Option<usize> {

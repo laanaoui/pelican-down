@@ -55,7 +55,7 @@ impl<'a> Pen<'a> {
     fn radio<T: PartialEq>(&mut self, x: f32, y: f32, v: &mut T, to: T, t: &str) {
         self.cell(x, y - 9.0, 300.0, 18.0, true, |ui| ui.radio_value(v, to, t));
     }
-    fn edit(&mut self, x: f32, y: f32, w: f32, h: f32, v: &mut String, on: bool, secret: bool) {
+    fn edit(&mut self, [x, y, w, h]: [f32; 4], v: &mut String, on: bool, secret: bool) {
         self.cell(x, y, w, h, on, |ui| ui.add_sized([w, h], TextEdit::singleline(v).password(secret)));
     }
     fn area(&mut self, x: f32, y: f32, w: f32, h: f32, v: &mut String) {
@@ -85,7 +85,7 @@ impl<'a> Pen<'a> {
             ch
         })
     }
-    fn table(&mut self, x: f32, y: f32, w: f32, h: f32, cols: &[(&str, f32)], rows: &[Vec<String>], sel: &mut Option<usize>) -> bool {
+    fn table(&mut self, [x, y, w, h]: [f32; 4], cols: &[(&str, f32)], rows: &[Vec<String>], sel: &mut Option<usize>) -> bool {
         let r = self.rect(x, y, w, h);
         let line = Stroke::new(1.0_f32, self.ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(0.6));
         let ink = self.ink(true);
@@ -113,12 +113,11 @@ impl<'a> Pen<'a> {
                     if on {
                         ui.painter().rect_filled(rr, 4.0, ui.visuals().selection.bg_fill);
                     }
-                    let col = ink;
                     let mut cx = rr.left();
                     for (c, t) in rows[k].iter().enumerate() {
                         let cw = cols[c].1;
                         let clip = Rect::from_min_size(pos2(cx, rr.top()), vec2(cw - 3.0, 17.0));
-                        ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).text(pos2(cx + 5.0, rr.center().y), Align2::LEFT_CENTER, t, FontId::proportional(12.0), col);
+                        ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).text(pos2(cx + 5.0, rr.center().y), Align2::LEFT_CENTER, t, FontId::proportional(12.0), ink);
                         cx += cw;
                     }
                     if resp.clicked() {
@@ -393,10 +392,10 @@ fn opt_save(p: &mut Pen, d: &mut OptD) {
     p.text(31.0, 202.0, &format!("Automatically put in \"{cur}\" category the following file types:"), true);
     let c = &mut d.o.categories[d.cat];
     let mut t = if c.name == "General" { "The file types that are not listed in any other category".to_string() } else { c.exts.clone() };
-    p.edit(31.0, 211.0, 362.0, 22.0, &mut t, false, false);
+    p.edit([31.0, 211.0, 362.0, 22.0], &mut t, false, false);
     p.text(31.0, 252.0, &format!("Default download directory for \"{cur}\" category"), true);
     let mut s = c.dir.to_string_lossy().to_string();
-    p.edit(31.0, 266.0, 281.0, 22.0, &mut s, true, false);
+    p.edit([31.0, 266.0, 281.0, 22.0], &mut s, true, false);
     c.dir = s.into();
     if p.button(320.0, 266.0, 73.0, 21.0, "Browse", true) {
         if let Some(f) = rfd::FileDialog::new().set_directory(&c.dir).pick_folder() {
@@ -407,7 +406,7 @@ fn opt_save(p: &mut Pen, d: &mut OptD) {
     p.check(33.0, 339.0, &mut d.o.server_time, "Set file creation date as provided by the server", true);
     p.group(22.0, 361.0, 381.0, 117.0, "Temporary directory");
     let mut s = d.o.temp.to_string_lossy().to_string();
-    p.edit(31.0, 375.0, 281.0, 22.0, &mut s, true, false);
+    p.edit([31.0, 375.0, 281.0, 22.0], &mut s, true, false);
     d.o.temp = s.into();
     if p.button(318.0, 376.0, 73.0, 20.0, "Browse", true) {
         if let Some(f) = rfd::FileDialog::new().set_directory(&d.o.temp).pick_folder() {
@@ -441,7 +440,7 @@ fn opt_downloads(p: &mut Pen, d: &mut OptD) {
     }
     p.hline(22.0, 367.0, 380.0);
     p.text(22.0, 385.0, "User-Agent for manually added downloads:", true);
-    p.edit(22.0, 398.0, 380.0, 22.0, &mut d.o.user_agent, true, false);
+    p.edit([22.0, 398.0, 380.0, 22.0], &mut d.o.user_agent, true, false);
     p.hline(22.0, 435.0, 380.0);
 }
 
@@ -457,7 +456,7 @@ fn opt_conn(p: &mut Pen, d: &mut OptD) {
     p.hline(31.0, 167.0, 362.0);
     p.text(33.0, 179.0, "Exceptions:", true);
     let rows: Vec<Vec<String>> = d.o.conn_exceptions.lines().map(|l| l.split_whitespace().take(2).map(String::from).collect()).collect();
-    let dbl = p.table(31.0, 188.0, 281.0, 122.0, &[("Server", 212.0), ("Number", 50.0)], &rows, &mut d.row);
+    let dbl = p.table([31.0, 188.0, 281.0, 122.0], &[("Server", 212.0), ("Number", 50.0)], &rows, &mut d.row);
     let sel = d.row.filter(|k| *k < rows.len());
     if p.button(320.0, 199.0, 73.0, 21.0, "New", true) {
         d.sub = Some(Sub::Conn(None, String::new(), 1));
@@ -510,17 +509,17 @@ fn opt_proxy(p: &mut Pen, d: &mut OptD) {
     p.radio(22.0, 227.0, &mut o.proxy, ProxyMode::Script, "Use automatic configuration script");
     let s = o.proxy == ProxyMode::Script;
     p.text(33.0, 250.0, "Address", s);
-    p.edit(91.0, 240.0, 305.0, 22.0, &mut o.proxy_script, s, false);
+    p.edit([91.0, 240.0, 305.0, 22.0], &mut o.proxy_script, s, false);
     p.hline(22.0, 268.0, 378.0);
     p.radio(22.0, 283.0, &mut o.proxy, ProxyMode::Manual, "Manual proxy/socks configuration");
     let m = o.proxy == ProxyMode::Manual;
     for (x, t) in [(31.0, "Proxy server address"), (172.0, "Port"), (230.0, "UserName"), (313.0, "Password")] {
         p.text(x, 300.0, t, m);
     }
-    p.edit(31.0, 312.0, 137.0, 23.0, &mut o.proxy_host, m, false);
+    p.edit([31.0, 312.0, 137.0, 23.0], &mut o.proxy_host, m, false);
     p.num(172.0, 314.0, 52.0, &mut o.proxy_port, 65535, m);
-    p.edit(230.0, 312.0, 78.0, 23.0, &mut o.proxy_user, m, false);
-    p.edit(313.0, 312.0, 83.0, 23.0, &mut o.proxy_pass.0, m, true);
+    p.edit([230.0, 312.0, 78.0, 23.0], &mut o.proxy_user, m, false);
+    p.edit([313.0, 312.0, 83.0, 23.0], &mut o.proxy_pass.0, m, true);
     p.text(31.0, 347.0, "Use this proxy for the following protocols:", m);
     p.check(31.0, 366.0, &mut o.proxy_http, "http", m);
     p.check(97.0, 366.0, &mut o.proxy_https, "https", m);
@@ -536,7 +535,7 @@ fn opt_proxy(p: &mut Pen, d: &mut OptD) {
 fn opt_logins(p: &mut Pen, d: &mut OptD) {
     p.title("User names and passwords for servers/sites");
     let rows: Vec<Vec<String>> = d.o.logins.iter().map(|l| vec![l.site.clone(), l.user.clone(), "****".into()]).collect();
-    let dbl = p.table(22.0, 119.0, 383.0, 280.0, &[("Site/path", 241.0), ("User", 70.0), ("Passw...", 55.0)], &rows, &mut d.row);
+    let dbl = p.table([22.0, 119.0, 383.0, 280.0], &[("Site/path", 241.0), ("User", 70.0), ("Passw...", 55.0)], &rows, &mut d.row);
     let sel = d.row.filter(|k| *k < rows.len());
     if p.button(32.0, 407.0, 73.0, 21.0, "New", true) {
         d.sub = Some(Sub::Login(None, Login::default()));
@@ -560,9 +559,9 @@ fn opt_dial(p: &mut Pen, d: &mut OptD) {
     let all = platform::dial_entries();
     p.combo(131.0, 170.0, 234.0, &mut o.dial_entry, &all, on);
     p.text_r(122.0, 217.0, "User name:", on);
-    p.edit(131.0, 206.0, 176.0, 23.0, &mut o.dial_user, on, false);
+    p.edit([131.0, 206.0, 176.0, 23.0], &mut o.dial_user, on, false);
     p.text_r(122.0, 252.0, "Password:", on);
-    p.edit(131.0, 240.0, 176.0, 23.0, &mut o.dial_pass.0, on, true);
+    p.edit([131.0, 240.0, 176.0, 23.0], &mut o.dial_pass.0, on, true);
     p.check(131.0, 281.0, &mut o.dial_save, "Save password", on);
     if p.button(314.0, 293.0, 73.0, 20.0, "Connect", on && !o.dial_entry.is_empty()) {
         let o = o.clone();
@@ -588,7 +587,7 @@ fn opt_sounds(p: &mut Pen, d: &mut OptD) {
         (&mut o.sound_queue_on, &mut o.sound_queue, "Queue processing stopped/finished"),
     ];
     let rows: Vec<Vec<String>> = ev.iter().map(|e| vec![format!("      {}", e.2), e.1.clone()]).collect();
-    p.table(34.0, 138.0, 367.0, 250.0, &[("Event", 192.0), ("Sound file", 400.0)], &rows, &mut d.row);
+    p.table([34.0, 138.0, 367.0, 250.0], &[("Event", 192.0), ("Sound file", 400.0)], &rows, &mut d.row);
     let sel = d.row.filter(|k| *k < 4);
     let browse = p.button(107.0, 397.0, 73.0, 21.0, "Browse...", sel.is_some());
     let play = p.button(242.0, 397.0, 73.0, 21.0, "Play", sel.is_some());
@@ -695,7 +694,7 @@ impl App {
                         vec![f.name.clone(), f.size.map(fmt_size).unwrap_or_default(), st, left]
                     })
                     .collect();
-                p.table(230.0, 108.0, 396.0, 294.0, &[("File Name", 192.0), ("Size", 67.0), ("Status", 52.0), ("Time left", 67.0)], &rows, &mut d.row);
+                p.table([230.0, 108.0, 396.0, 294.0], &[("File Name", 192.0), ("Size", 67.0), ("Status", 52.0), ("Time left", 67.0)], &rows, &mut d.row);
                 let sel = d.row.filter(|k| *k < files.len());
                 if p.button(233.0, 413.0, 21.0, 21.0, "\u{2193}", sel.is_some_and(|k| k + 1 < files.len())) {
                     let k = sel.unwrap();

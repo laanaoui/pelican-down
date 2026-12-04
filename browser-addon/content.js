@@ -10,33 +10,82 @@
   const sound = v => v.localName === "audio";
   const minH = v => sound(v) ? 20 : 110;
   const closed = new WeakMap(); // video -> the address it was closed for
-  let host, where, root, video, menu, timer, tick, open = false;
+  let host, where, at, root, ui, go, video, menu, shown, timer, tick, open = false, round = 0, theme;
   // Ad blockers hide boxes that look like pop-up ads by their inline style, so
   // look and place are kept inside, where they also outrank a page's own rules.
   const HOST = ":host { all: initial !important; position: fixed !important; z-index: 2147483647 !important; ";
+  // the colours, corners and icons of the program's own windows
   const CSS = `
-.bar, .menu { font: 12px "Segoe UI", system-ui, sans-serif; color: #111; background: #fafafa; border: 1px solid #c9ced5 }
-.bar { display: flex; align-items: center; gap: 2px; padding: 1px 3px; height: 25px; box-sizing: border-box; width: max-content; background: linear-gradient(#e4eefb, #a9c3e8); border-color: #9db4d6 }
-button { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 10px }
-button:hover { background: #eef1f4 }
-button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
-.bar button { height: 20px; border: 1px solid #6f8fc0; border-radius: 4px; background: linear-gradient(#fff, #c5d8f2); padding: 0 }
-.bar button:hover { background: linear-gradient(#fff, #e2edfb) }
-.go { display: flex; align-items: center; gap: 2px }
-.bar .go { padding: 0 10px 0 8px; border-radius: 8px; font: bold 14px Arial, sans-serif; color: #e8501d }
-.go i { width: 0; height: 0; border-left: 14px solid #1fb53a; border-top: 7px solid transparent; border-bottom: 7px solid transparent }
-.bar .small { width: 16px; font: bold 13px/18px Arial, sans-serif; color: #2f4f86; text-align: center }
-.menu { margin-top: 1px; padding: 4px 8px; border-radius: 6px; box-shadow: 0 3px 10px #0003; width: max-content; max-width: 500px; max-height: 320px; overflow: auto; position: absolute; left: 4px }
-.menu.back { left: auto; right: 0 }
-.menu button { display: block; width: 100%; padding: 3px 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px }
-.menu hr { border: 0; border-top: 1px solid #e2e5e9; margin: 4px }
-.menu p { margin: 6px 10px; line-height: 1.4; width: 260px }
-@media (prefers-color-scheme: dark) {
-  .menu { background: #22262b; color: #e6e9ed; border-color: #3a4047 }
-  .menu button:hover { background: #30353c }
-  .menu hr { border-color: #3a4047 }
+.ui { --bg: #fff; --ink: #1c2128; --soft: #5b6672; --line: #d5dae0; --hover: #eef1f4; --sel: #dbeef3; --accent: #0d7490; --link: #0d7490; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; text-align: left; -webkit-font-smoothing: antialiased; position: relative; width: max-content; max-width: calc(100vw - 8px); animation: in .12s ease-out }
+.ui.dark { --bg: #22262b; --ink: #e6e9ed; --soft: #a3adb8; --line: #3a4047; --hover: #30353c; --sel: #184654; --link: #5cc3dc }
+.bar, .menu, .toast { box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 4px 14px #00000026 }
+.bar { display: flex; align-items: center; gap: 1px; height: 32px; padding: 2px; border-radius: 8px }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; border-radius: 5px; color: inherit; transition: background-color .08s }
+button:hover, button[aria-expanded=true] { background: var(--hover) }
+button:active { background: var(--sel) }
+button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
+svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+.go { height: 26px; gap: 8px; padding: 0 9px 0 3px; font-weight: 600; white-space: nowrap }
+.tile { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--accent); color: #fff }
+.tile svg { width: 14px; height: 14px; stroke-width: 1.8 }
+.small { width: 26px; height: 26px; justify-content: center; color: var(--soft) }
+.small:hover { color: var(--ink) }
+.mini .go span:not(.tile), .mini .help { display: none }
+.mini .go { padding: 0 3px }
+.menu { position: absolute; top: calc(100% + 4px); width: min(340px, calc(100vw - 16px)); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; animation: in .1s ease-out }
+.menu.up { top: auto; bottom: calc(100% + 4px) }
+.head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line) }
+.head b, .name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.soft { color: var(--soft) }
+.list { overflow: auto; overscroll-behavior: contain; padding: 4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+.list button { width: 100%; min-height: 32px; padding: 0 8px; gap: 8px }
+.list .q { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px }
+.list .q b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tag { flex: none; padding: 0 5px; border-radius: 4px; background: var(--sel); color: var(--link); font: 600 10px/16px "Segoe UI", system-ui, sans-serif }
+.dark .tag { color: #bfe6f0 }
+.kind { width: 40px; color: var(--soft) }
+.size { width: 68px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap }
+.list svg { color: var(--soft) }
+.list button:hover svg, .list button:focus-visible svg { color: var(--link) }
+.group { padding: 8px 8px 4px; color: var(--soft); font-weight: 600 }
+.foot { padding: 4px; border-top: 1px solid var(--line) }
+.foot button { width: 100%; min-height: 32px; padding: 0 8px; gap: 8px; font-weight: 600; color: var(--link) }
+.say { margin: 0; padding: 12px 14px; line-height: 1.45 }
+.load { height: 3px; overflow: hidden; background: var(--hover) }
+.load::after { content: ""; display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: go 1.1s ease-in-out infinite }
+.toast { position: fixed; right: 16px; top: 16px; max-width: min(340px, calc(100vw - 32px)); padding: 10px 14px 10px 12px; border-radius: 8px; border-left: 3px solid var(--accent); line-height: 1.45 }
+@keyframes in { from { opacity: 0; transform: translateY(-3px) } }
+@keyframes go { from { transform: translateX(-100%) } to { transform: translateX(290%) } }
+@media (pointer: coarse) {
+  .bar { height: 44px } .go, .small { height: 38px } .small { width: 38px }
+  .list button, .foot button { min-height: 44px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui, .menu, button { animation: none; transition: none }
+  .load::after { width: 100%; opacity: .6; animation: none }
+}
+@media (forced-colors: active) {
+  .tile, .tag { border: 1px solid } button:hover, button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px }
 }`;
-
+  // one style sheet, read once and shared by every bar
+  let look;
+  const css = () => { if (!look) { look = new CSSStyleSheet(); look.replaceSync(CSS); } return look; };
+  const dark = () => theme ?? matchMedia("(prefers-color-scheme: dark)").matches;
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const ICONS = {
+    get: "M8 2.5v7M5 7l3 3 3-3M2.5 10.5v3h11v-3",
+    help: "M6 6.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.4M8 11.7v.1M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8",
+    close: "M4 4l8 8M12 4l-8 8",
+    text: "M3 4.5h10M3 8h10M3 11.5h6",
+  };
+  function icon(name) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+    s.setAttribute("viewBox", "0 0 16 16");
+    s.setAttribute("aria-hidden", "true");
+    p.setAttribute("d", ICONS[name]);
+    s.append(p);
+    return s;
+  }
   addEventListener("click", e => {
     const name = e.altKey ? "Alt" : e.ctrlKey ? "Ctrl" : e.shiftKey ? "Shift" : "";
     if (name && e.isTrusted) ask({ cmd: "key", name });
@@ -48,67 +97,84 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
       if (m.sel) { const x = getSelection(); as = as.filter(a => x.containsNode(a, true)); }
       done([...new Set(as.map(a => a.href).filter(h => /^(https?|ftp):/.test(h)))].slice(0, 2000));
     } else if (m.cmd === "note") note(m.text);
-    else if (m.cmd === "changed" && open) fill();
+    else if (m.cmd === "changed" && open) { round++; fill(); }
   });
 
   function note(text) {
     const b = document.createElement("pdm-note");
     const r = b.attachShadow({ mode: "closed" });
-    const t = document.createElement("div");
-    t.textContent = text;
+    const only = new CSSStyleSheet();
+    only.replaceSync(HOST + "display: block !important }");
+    r.adoptedStyleSheets = [only, css()];
+    const t = el("div", "toast", text);
     t.setAttribute("role", "status");
-    t.style.cssText = "position:fixed;z-index:2147483647;right:16px;top:16px;max-width:320px;padding:10px 14px;background:#1c2128;color:#fff;border-radius:8px;font:13px 'Segoe UI',sans-serif";
-    const look = new CSSStyleSheet();
-    look.replaceSync(":host { all: initial !important; display: block !important }");
-    r.adoptedStyleSheets = [look];
-    r.append(t);
+    r.append(el("div", dark() ? "ui dark" : "ui", t));
     document.documentElement.append(b);
     setTimeout(() => b.remove(), 4000);
   }
-  function button(text, title, cls, act) {
-    const b = document.createElement("button");
-    b.textContent = text;
-    b.className = cls;
+  function button(cls, title, act, ...kids) {
+    const b = el("button", cls, ...kids);
     if (title) { b.title = title; b.setAttribute("aria-label", title); }
-    b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) act(); };
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) act(e); };
     return b;
   }
-  function hide() { if (host) host.remove(); host = root = video = menu = null; open = false; }
+  function hide() { if (host) host.remove(); host = root = ui = go = video = menu = null; shown = at = ""; open = false; round++; }
+  function put(rule) { if (rule !== at) where.replaceSync(HOST + (at = rule)); }
   function place() {
     if (!host || !video) return;
     const r = video.getBoundingClientRect();
-    if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) { where.replaceSync(HOST + "display: none !important }"); return; }
-    const w = host.offsetWidth || 224, tall = 25;
+    if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) return put("display: none !important }");
+    ui.classList.toggle("mini", Math.min(r.width, innerWidth) < 300);
+    const w = host.offsetWidth || 224, tall = (host.offsetHeight || 32) + 2;
     // above the picture when there is room, otherwise just inside its corner
-    const x = Math.max(4, Math.min(innerWidth - w - 4, r.right - w));
-    const y = r.top >= tall ? r.top - tall : Math.max(4, r.top + 6);
-    where.replaceSync(`${HOST}display: block !important; left: ${x}px !important; top: ${y}px !important }`);
+    const x = Math.round(Math.max(4, Math.min(innerWidth - w - 4, r.right - w)));
+    const y = Math.round(r.top >= tall ? r.top - tall : Math.max(4, r.top + 6));
+    put(`display: block !important; left: ${x}px !important; top: ${y}px !important }`);
+    if (menu) fit();
   }
   function build(v) {
     hide();
     video = v;
     host = document.createElement("pdm-bar");
     where = new CSSStyleSheet();
-    where.replaceSync(HOST + "display: block !important }");
+    put("display: block !important }");
     root = host.attachShadow({ mode: "closed" });
-    const css = new CSSStyleSheet();
-    css.replaceSync(CSS);
-    root.adoptedStyleSheets = [where, css];
-    const bar = document.createElement("div");
-    bar.className = "bar";
-    const go = button("", "", "go", () => { open = !open; open ? fill() : drop(); });
-    go.append(document.createElement("i"), sound(v) ? "Download this sound" : "Download this video");
+    root.adoptedStyleSheets = [where, css()];
+    go = button("go", "", e => toggle(!open, e.detail === 0), el("span", "tile", icon("get")), el("span", "", sound(v) ? "Download this sound" : "Download this video"));
+    go.setAttribute("aria-label", sound(v) ? "Download this sound" : "Download this video");
     go.setAttribute("aria-haspopup", "menu");
-    bar.append(go,
-      button("?", "About this bar", "small", () => { open = true; show([words("Pick a version to hand it to Parallel Download Manager. The bar can be turned off there, in Options, General.")]); }),
-      button("×", "Close", "small", () => { closed.set(video, key(video)); hide(); }));
-    root.append(bar);
+    go.setAttribute("aria-expanded", "false");
+    ui = el("div", dark() ? "ui dark" : "ui", el("div", "bar", go,
+      button("small help", "About this bar", () => { toggle(true, false, false); say("Pick a version to hand it to Parallel Download Manager. The bar can be turned off there, in Options, General."); }, icon("help")),
+      button("small", "Close", () => { closed.set(video, key(video)); hide(); }, icon("close"))));
+    ui.addEventListener("keydown", keys);
+    root.append(ui);
     (document.fullscreenElement && document.fullscreenElement.contains(v) && document.fullscreenElement !== v ? document.fullscreenElement : document.documentElement).append(host);
     place();
   }
-  // what the add-on's other half knows; an older one left running answers less
+  let focus = false; // opened from the keyboard: the first version gets the focus
+  function toggle(on, byKey, ask = true) {
+    open = on;
+    focus = on && byKey;
+    round++;
+    if (go) go.setAttribute("aria-expanded", String(on));
+    if (!on) drop();
+    else if (ask) { if (!menu) say("Looking for the versions of this video...", true); fill(); }
+  }
+  function keys(e) {
+    const mine = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Escape", "Tab"].includes(e.key);
+    if (!mine) return;
+    e.stopPropagation(); // the player's own keys stay out of it
+    if (e.key === "Escape" && open) { e.preventDefault(); toggle(false); go.focus(); return; }
+    if (!open || !menu || !/^(Arrow|Home|End)/.test(e.key)) return;
+    e.preventDefault();
+    const all = [...menu.querySelectorAll("button")], n = all.indexOf(root.activeElement);
+    if (!all.length) { focus = true; return; } // the list is still on its way
+    all[e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : e.key === "ArrowDown" ? (n + 1) % all.length : (n <= 0 ? all.length : n) - 1].focus();
+  }  // what the add-on's other half knows; an older one left running answers less
   async function panel(wake) {
     const p = await ask({ cmd: "panel", wake });
+    if (p && typeof p.dark === "boolean") { theme = p.dark; if (ui) ui.classList.toggle("dark", theme); }
     if (p) return p;
     const app = await ask({ cmd: "ping" });
     const media = await ask({ cmd: "media" });
@@ -117,27 +183,48 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   }
   const sources = v => [...new Set([v.currentSrc, v.src, ...[...v.querySelectorAll("source")].map(s => s.src)])].filter(u => /^https?:/.test(u || "") && !/\.(m3u8|mpd)(\?|$)/.test(u));
   const key = v => location.href + "|" + (v.currentSrc || "");
-  const words = t => { const p = document.createElement("p"); p.textContent = t; return p; };
-  function drop() { if (menu) menu.remove(); menu = null; }
-  function show(nodes) {
-    if (!root) return;
-    drop();
-    menu = document.createElement("div");
-    menu.className = "menu";
-    menu.append(...nodes);
-    root.append(menu);
-    // the list opens to the right, or back over the page when there is no room
-    const at = host.getBoundingClientRect();
-    menu.classList.toggle("back", at.left + menu.offsetWidth + 8 > innerWidth);
+  function drop() { if (menu) menu.remove(); menu = null; shown = ""; }
+  // keeps the list inside the window, above the bar when there is more room there
+  function fit() {
+    const b = host.getBoundingClientRect(), w = menu.offsetWidth;
+    const under = innerHeight - b.bottom - 12, over = b.top - 12;
+    const up = under < 220 && over > under;
+    menu.classList.toggle("up", up);
+    menu.style.maxHeight = Math.max(120, Math.min(420, up ? over : under)) + "px";
+    menu.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) - b.left) + "px";
   }
-  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
-  const mb = n => n ? ", " + (n / 1048576).toFixed(1) + " MB" : "";
+  // drawn again only when something in it changed, so it doesn't flicker
+  function show(what, ...nodes) {
+    if (!root || what === shown) return;
+    shown = what;
+    const from = menu && menu.querySelector(".list"), top = from ? from.scrollTop : 0;
+    const had = menu ? [...menu.querySelectorAll("button")].indexOf(root.activeElement) : -1;
+    if (!menu) ui.append(menu = el("div", "menu"));
+    menu.setAttribute("role", "menu");
+    menu.replaceChildren(...nodes);
+    fit();
+    const list = menu.querySelector(".list"), all = menu.querySelectorAll("button");
+    if (list) list.scrollTop = top;
+    if (all.length && (had >= 0 || focus)) { all[Math.max(0, Math.min(had, all.length - 1))].focus(); focus = false; }
+  }
+  function say(text, busy) {
+    const key = "say" + (busy ? 1 : 0);
+    const old = menu && shown.startsWith(key) && menu.querySelector(".say");
+    if (old) { if (old.textContent !== text) old.textContent = text; shown = key + text; return; }
+    const p = el("p", "say", text);
+    p.setAttribute("role", "status");
+    show(key + text, p, ...(busy ? [el("div", "load")] : []));
+  }  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
+  const mb = n => !n ? "" : n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 10485760 ? Math.round(n / 1048576) + " MB" : (n / 1048576).toFixed(1) + " MB";
+  const sharp = h => h >= 4320 ? "8K" : h >= 2160 ? "4K" : h >= 1440 ? "2K" : h >= 720 ? "HD" : "";
+  const LOST = "Parallel Download Manager didn't answer.";
   async function fill() {
-    const v = video;
+    const v = video, mine = round;
+    const gone = () => !root || v !== video || !open || mine !== round;
     const info = await panel(true);
-    if (!root || v !== video) return;
-    if (!info) return show([words("The add-on was updated. Reload this page; if that does not help, press the round arrow on the add-on's card at chrome://extensions.")]);
-    if (!info.app) return show([words("Parallel Download Manager couldn't be started. Start it and try again.")]);
+    if (gone()) return;
+    if (!info) return say("The add-on was updated. Reload this page; if that does not help, press the round arrow on the add-on's card at chrome://extensions.");
+    if (!info.app) return say("Parallel Download Manager couldn't be started. Start it and try again.");
     const list = info.media.slice();
     const src = v.currentSrc;
     for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || (sound(v) ? "MP3" : "MP4"), h: 0, size: 0 });
@@ -147,51 +234,72 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
       const page = location.href;
       let r, t = 0, miss = 0;
       do {
-        if (t) { show([words(r.getting ? "Setting up the video helper, once only. " + r.getting : r.getting === "" ? "Setting up the video helper, once only." : "Looking for the versions of this video...")]); if (r.getting !== undefined) t = 1; await new Promise(f => setTimeout(f, 700)); }
+        if (t) {
+          say(r.getting !== undefined ? "Setting up the video helper, once only. " + r.getting : "Looking for the versions of this video...", true);
+          if (r.getting !== undefined) t = 1;
+          await new Promise(f => setTimeout(f, 700));
+          if (gone()) return;
+        }
         r = await ask({ cmd: "video", url: page });
         // a busy program can miss one question
         if (r) miss = 0; else if (++miss < 6) r = { wait: true };
-        if (!root || v !== video || !open || page !== location.href) return;
+        if (gone() || page !== location.href) return;
       } while (r && r.wait && ++t < 140);
       if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);
-      else if (!list.length) return show([words(r && r.helper === false ? "This site sends picture and sound in split pieces. That needs the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, then Install now."
-        : r && r.error ? "No version can be downloaded here. " + r.error : "This site sends the video in protected or split pieces, so there is no single file to download.")]);
+      else if (!list.length) return say(r && r.helper === false ? "This site sends picture and sound in split pieces. That needs the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, then Install now."
+        : r && r.error ? "No version can be downloaded here. " + r.error : "This site sends the video in protected or split pieces, so there is no single file to download.");
     }
     const title = clean(info.title || document.title);
-    const ext = x => x.kind.toLowerCase();
     const send = async x => {
-      open = false; drop();
-      if (!await ask({ cmd: "send", url: x.url, name: x.url.includes("#pdm=") ? "" : title + (x.h ? " " + x.h + "p" : "") + "." + ext(x) })) note("Parallel Download Manager didn't answer.");
+      toggle(false);
+      const name = x.url.includes("#pdm=") ? "" : title + (x.h ? " " + x.h + "p" : "") + "." + x.kind.toLowerCase();
+      if (!await ask({ cmd: "send", url: x.url, name })) note(LOST);
     };
-    const nodes = [];
+    const row = x => {
+      const words = x.kind === "TTML", main = x.note || (x.h ? x.h + "p" : sound(v) ? "Sound" : "Video");
+      const tags = [x.h && sharp(x.h), x.only && "No sound"].filter(Boolean).map(t => el("span", "tag", t));
+      const b = button("", "", () => send(x), icon(words ? "text" : "get"), el("span", "q", el("b", "", main), ...tags), el("span", "kind", x.kind), el("span", "size", mb(x.size)));
+      b.title = title;
+      b.setAttribute("role", "menuitem");
+      return b;
+    };
+    const films = list.filter(x => x.kind !== "TTML"), subs = list.filter(x => x.kind === "TTML");
+    const box = el("div", "list", ...films.map(row));
+    if (subs.length) box.append(el("div", "group", "Subtitles"), ...subs.map(row));
+    const nodes = [el("div", "head", el("b", "", title), el("span", "soft", list.length === 1 ? "1 version" : list.length + " versions")), box];
+    nodes[0].firstChild.title = title;
     if (list.length > 1) {
-      nodes.push(button("Download all", "", "", async () => {
-        open = false; drop();
-        if (!await ask({ cmd: "sendall", links: list.map(x => x.url) })) note("Parallel Download Manager didn't answer.");
-      }), document.createElement("hr"));
+      const all = button("", "", async () => {
+        toggle(false);
+        if (!await ask({ cmd: "sendall", links: list.map(x => x.url) })) note(LOST);
+      }, icon("get"), "Download all");
+      all.setAttribute("role", "menuitem");
+      nodes.push(el("div", "foot", all));
     }
-    list.forEach((x, k) => {
-      const t = `${k + 1}. ${title.length > 36 ? title.slice(0, 35).trim() + "..." : title}, ${x.kind} file${x.h ? ", quality " + x.h + "p" + (x.h >= 720 ? " HD" : "") : ""}${x.note ? ", " + x.note : ""}${mb(x.size)}${x.only ? " (no sound)" : ""}`;
-      const b = button(t, "", "", () => send(x));
-      b.title = title + ", " + t;
-      nodes.push(b);
-    });
-    show(nodes);
-  }
-  // players also sit inside open components, which a plain search doesn't enter
-  let rooms = [], looked = 0;
+    show(JSON.stringify([title, list]), ...nodes);
+  }  // players also sit inside open components, which a plain search doesn't enter
+  let rooms = [], looked = 0, count = -1;
+  const pictures = document.getElementsByTagName("video"), sounds = document.getElementsByTagName("audio");
   function players() {
-    if (Date.now() - looked > 4000) {
-      looked = Date.now();
-      rooms = [];
-      const walk = (r, deep) => {
-        for (const e of r.querySelectorAll("*")) if (e.shadowRoot && rooms.length < 300 && deep < 6) { rooms.push(e.shadowRoot); walk(e.shadowRoot, deep + 1); }
-      };
-      walk(document, 0);
+    const now = Date.now();
+    // the whole page is only walked again after it grew or shrank, or a while passed
+    if (now - looked > 4000) {
+      const n = document.getElementsByTagName("*").length;
+      if (n !== count || now - looked > 20000) {
+        count = n;
+        looked = now;
+        rooms = [];
+        const walk = (r, deep) => {
+          for (const e of r.querySelectorAll("*")) if (e.shadowRoot && rooms.length < 300 && deep < 6) { rooms.push(e.shadowRoot); walk(e.shadowRoot, deep + 1); }
+        };
+        walk(document, 0);
+      }
     }
-    return [document, ...rooms].flatMap(r => [...r.querySelectorAll("video, audio[controls]")]);
-  }
-  // a small silent loop without controls is decoration; anything playable counts
+    const all = [...pictures];
+    for (const a of sounds) if (a.controls) all.push(a);
+    for (const r of rooms) all.push(...r.querySelectorAll("video, audio[controls]"));
+    return all;
+  }  // a small silent loop without controls is decoration; anything playable counts
   const player = (v, r) => {
     if (sound(v)) return r.width >= MIN_W && r.height >= minH(v);
     if (r.width < MIN_W || r.height < minH(v)) return false;
@@ -224,9 +332,9 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   addEventListener("scroll", move, { passive: true, capture: true, signal });
   addEventListener("resize", move, { passive: true, signal });
   document.addEventListener("fullscreenchange", () => { hide(); soon(100); }, { signal });
-  addEventListener("pointerdown", e => { if (open && host && !e.composedPath().includes(host)) { open = false; drop(); } }, { capture: true, signal });
-  addEventListener("keydown", e => { if (open && e.key === "Escape") { open = false; drop(); } }, { capture: true, signal });
+  addEventListener("pointerdown", e => { if (open && host && !e.composedPath().includes(host)) toggle(false); }, { capture: true, signal });
+  addEventListener("keydown", e => { if (open && e.key === "Escape") toggle(false); }, { capture: true, signal });
   // only pages with a video pay for the slow check that follows layout changes
-  tick = setInterval(() => { if (!document.hidden && (host || players().length)) soon(0); }, 1200);
+  tick = setInterval(() => { if (!document.hidden && innerWidth >= MIN_W && (host || players().length)) soon(0); }, 1200);
   soon(600);
 })();

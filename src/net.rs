@@ -1,4 +1,6 @@
 //! Opening addresses (HTTP, HTTPS, FTP), video playlists and ZIP listings.
+use regex::Regex;
+use std::sync::LazyLock;
 use crate::model::*;
 use reqwest::blocking::{Client, Response};
 use std::io::Read;
@@ -205,13 +207,13 @@ fn fix_ext(n: String, ctype: &str) -> String {
 }
 
 pub fn disposition_name(h: &str) -> Option<String> {
-    let re = regex::Regex::new(r#"(?i)filename\*\s*=\s*(?:utf-8|iso-8859-1)''([^;]+)"#).unwrap();
-    if let Some(c) = re.captures(h) {
+    static LONG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)filename\*\s*=\s*(?:utf-8|iso-8859-1)''([^;]+)"#).unwrap());
+    static SHORT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)filename\s*=\s*(?:"([^"]+)"|([^;]+))"#).unwrap());
+    if let Some(c) = LONG.captures(h) {
         let d = percent_encoding::percent_decode_str(c[1].trim().trim_matches('"')).decode_utf8_lossy().to_string();
         return Some(clean_name(&d));
     }
-    let re = regex::Regex::new(r#"(?i)filename\s*=\s*(?:"([^"]+)"|([^;]+))"#).unwrap();
-    let c = re.captures(h)?;
+    let c = SHORT.captures(h)?;
     let raw = c.get(1).or(c.get(2))?.as_str().trim();
     Some(clean_name(&percent_encoding::percent_decode_str(raw).decode_utf8_lossy()))
 }
@@ -308,14 +310,14 @@ pub fn parse_hls(text: &str, base: &str) -> Result<Hls, String> {
     if !text.trim_start().trim_start_matches('\u{feff}').starts_with("#EXTM3U") {
         return Err("This isn't a video playlist".into());
     }
-    let bw = regex::Regex::new(r"[:,]BANDWIDTH=(\d+)").unwrap();
-    let uri = regex::Regex::new(r#"URI="([^"]+)""#).unwrap();
+    static BAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[:,]BANDWIDTH=(\d+)").unwrap());
+    static URI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"URI="([^"]+)""#).unwrap());
     let mut best: Option<(u64, String)> = None;
     let mut pending: Option<u64> = None;
     let (mut parts, mut mp4) = (vec![], false);
     for l in text.lines().map(str::trim) {
         if l.starts_with("#EXT-X-STREAM-INF") {
-            pending = Some(bw.captures(l).and_then(|c| c[1].parse().ok()).unwrap_or(0));
+            pending = Some(BAND.captures(l).and_then(|c| c[1].parse().ok()).unwrap_or(0));
         } else if l.starts_with("#EXT-X-KEY") && !l.contains("METHOD=NONE") {
             return Err("This video stream is protected and can't be saved".into());
         } else if l.starts_with("#EXT-X-BYTERANGE") {
@@ -324,7 +326,7 @@ pub fn parse_hls(text: &str, base: &str) -> Result<Hls, String> {
             if l.contains("BYTERANGE") {
                 return Err("This kind of video stream isn't supported yet".into());
             }
-            if let Some(c) = uri.captures(l) {
+            if let Some(c) = URI.captures(l) {
                 mp4 = true;
                 parts.push(abs(&c[1])?);
             }

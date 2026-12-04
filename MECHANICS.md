@@ -14,7 +14,7 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | Whether to take it: file types list, then excluded sites, then excluded addresses; the "force" and "prevent" keys win | background.js; list check IDMan.exe 0x551d30 | same order |
 | Forms (POST): the body is sent along so the program can repeat it | background.js | not repeated; the browser keeps such files |
 | Cookies, referrer, user agent go along with each link | background.js | same |
-| Video bar: drawn by the desktop program over the browser; the page script only reports rectangles, kept fresh with resize and intersection watchers (200 ms) | content.js | drawn in the page itself, above the picture's top right corner (25 px tall), inside it when there is no room; no inline style, because ad blockers hide such boxes (`head ~ div[style*="z-index"]`) |
+| Video bar: drawn by the desktop program over the browser; the page script only reports rectangles, kept fresh with resize and intersection watchers (200 ms) | content.js | drawn in the page itself, above the picture's top right corner (32 px tall, in the main window's own colours, light or dark as set there), inside it when there is no room; no inline style, because ad blockers hide such boxes (`head ~ div[style*="z-index"]`) |
 | Elements considered: video, audio, object, embed; the biggest visible one wins | content.js | video and audio with controls, also in frames and open components; at least 200 x 110 (estimated) |
 | Sites without the bar: `*.gstatic.com media.tenor.co media*.giphy.com` | default setting | same |
 | Page script is put into every open page on each connect | background.js | once per start of the add-on |

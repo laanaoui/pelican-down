@@ -1,6 +1,8 @@
 //! Windows-only helpers: password protection, tray, sounds, shutdown.
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
 use std::process::Command;
+use std::sync::Mutex;
 
 pub const TITLE: &str = "Parallel Download Manager";
 
@@ -56,7 +58,21 @@ pub fn protect(s: &str) -> String {
     if s.is_empty() {
         return String::new();
     }
-    crypt(s.as_bytes(), true).map(|v| hex(&v)).unwrap_or_default()
+    // asked for on every save; the same password keeps its saved form
+    static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    let mut g = KNOWN.lock().unwrap();
+    let m = g.get_or_insert_with(HashMap::new);
+    if let Some(x) = m.get(s) {
+        return x.clone();
+    }
+    let x = crypt(s.as_bytes(), true).map(|v| hex(&v)).unwrap_or_default();
+    if m.len() > 500 {
+        m.clear();
+    }
+    if !x.is_empty() {
+        m.insert(s.into(), x.clone());
+    }
+    x
 }
 pub fn unprotect(s: &str) -> String {
     if s.is_empty() {
@@ -328,7 +344,7 @@ pub fn icon() -> (Vec<u8>, u32, u32) {
                 continue;
             }
             let bar = |c: i32, t: i32, b: i32| (x - c).abs() <= 2 && y >= t && y <= b;
-            let white = bar(8, 6, 16) || bar(16, 6, 20) || bar(24, 6, 16) || (y >= 23 && y <= 26 && x >= 5 && x <= 27);
+            let white = bar(8, 6, 16) || bar(16, 6, 20) || bar(24, 6, 16) || ((23..=26).contains(&y) && (5..=27).contains(&x));
             let c = if white { [255, 255, 255] } else { [20, 118 - y as u8, 138 + y as u8] };
             v[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
         }

@@ -1,20 +1,34 @@
 //! Look of the main window: theme, toolbar, category tree, icons.
 use crate::dialogs::*;
-use crate::model::GrabProject;
 use crate::ui::{Act, App, View};
 use eframe::egui::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub fn fonts(ctx: &Context) {
+/// Segoe UI first; the bigger fonts for other scripts follow a moment later, so
+/// the window opens at once. A check picture waits for all of them.
+pub fn fonts(ctx: &Context, wait: bool) {
+    const OWN: [&str; 2] = ["segoeui.ttf", "seguisym.ttf"];
+    const ALL: [&str; 6] = ["segoeui.ttf", "mmrtext.ttf", "seguisym.ttf", "leelawui.ttf", "malgun.ttf", "msyh.ttc"];
+    if wait {
+        return ctx.set_fonts(load(&ALL));
+    }
+    ctx.set_fonts(load(&OWN));
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        ctx.set_fonts(load(&ALL));
+        ctx.request_repaint();
+    });
+}
+fn load(names: &[&str]) -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let dir = PathBuf::from(std::env::var("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let l = f.families.entry(FontFamily::Proportional).or_default();
     let mut at = 0;
-    for n in ["segoeui.ttf", "mmrtext.ttf", "seguisym.ttf", "leelawui.ttf", "malgun.ttf", "msyh.ttc"] {
+    for n in names {
         if let Ok(b) = std::fs::read(dir.join(n)) {
-            f.font_data.insert(n.into(), Arc::new(FontData::from_owned(b)));
-            l.insert(at, n.into());
+            f.font_data.insert(n.to_string(), Arc::new(FontData::from_owned(b)));
+            l.insert(at, n.to_string());
             at += 1;
         }
     }
@@ -24,7 +38,7 @@ pub fn fonts(ctx: &Context) {
         bold.insert(0, "bold".into());
     }
     f.families.insert(FontFamily::Name("bold".into()), bold);
-    ctx.set_fonts(f);
+    f
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(13, 116, 144);
@@ -356,7 +370,7 @@ impl App {
         ui.set_min_size(ui.available_size());
         let cats: Vec<String> = self.opts.categories.iter().map(|c| c.name.clone()).filter(|c| c != "General").collect();
         let qs: Vec<(String, bool)> = self.e.state().queues.iter().map(|q| (q.name.clone(), q.running)).collect();
-        let grabs: Vec<GrabProject> = self.e.state().grabs.clone();
+        let grabs: Vec<String> = self.e.state().grabs.iter().map(|g| g.name.clone()).collect();
         ScrollArea::vertical().id_salt("tree").auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
             type Mk = fn(String) -> View;
@@ -375,14 +389,14 @@ impl App {
             self.node(ui, 3, View::Grabs, "Grabber projects", "Grabs", !grabs.is_empty());
             if self.expanded.contains(&3) {
                 for (k, g) in grabs.iter().enumerate() {
-                    let r = self.row(ui, 34.0, &g.name, "Documents", false);
+                    let r = self.row(ui, 34.0, g, "Documents", false);
                     if r.double_clicked() {
-                        self.open(Kind::grab(g.clone(), Some(k)));
+                        self.open_grab(k);
                     }
                     r.context_menu(|ui| {
                         if ui.button("Open").clicked() {
                             ui.close_menu();
-                            self.open(Kind::grab(g.clone(), Some(k)));
+                            self.open_grab(k);
                         }
                         if ui.button("Delete").clicked() {
                             ui.close_menu();

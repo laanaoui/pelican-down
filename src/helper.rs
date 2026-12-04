@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 struct Part {
     exe: &'static str,
@@ -24,7 +24,7 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 /// What is happening, and the last thing that went wrong.
 static NOTE: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
 
-static FAILED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn busy() -> bool {
     BUSY.load(Ordering::Relaxed)
@@ -34,7 +34,17 @@ pub fn note() -> (String, String) {
     NOTE.lock().unwrap().clone()
 }
 pub fn complete() -> bool {
-    PARTS.iter().all(|p| video::find(p.exe).is_some())
+    // asked on every frame and by every open list, so the disk is looked at now and then
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut g = LAST.lock().unwrap();
+    match *g {
+        Some((t, r)) if t.elapsed() < Duration::from_secs(1) => r,
+        _ => {
+            let r = PARTS.iter().all(|p| video::find(p.exe).is_some());
+            *g = Some((Instant::now(), r));
+            r
+        }
+    }
 }
 fn own() -> PathBuf {
     platform::data_dir().join("tools")
@@ -54,7 +64,7 @@ pub fn install(e: &Arc<Engine>) -> bool {
             NOTE.lock().unwrap().0 = t;
             e.repaint();
         });
-        *FAILED.lock().unwrap() = r.is_err().then(std::time::Instant::now);
+        *FAILED.lock().unwrap() = r.is_err().then(Instant::now);
         *NOTE.lock().unwrap() = (String::new(), r.err().unwrap_or_default());
         BUSY.store(false, Ordering::SeqCst);
         e.repaint();
@@ -155,7 +165,7 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &
         }
         sum.update(&b[..n]);
         f.write_all(&b[..n]).map_err(|e| e.to_string())?;
-        say(format!("Getting {} - {}", p.exe, if size > 0 { format!("{}%", got * 100 / size) } else { fmt_size(got) }));
+        say(format!("Getting {} - {}", p.exe, (got * 100).checked_div(size).map_or_else(|| fmt_size(got), |n| format!("{n}%"))));
     }
     drop(f);
     if hex(&sum.finalize()) != want {

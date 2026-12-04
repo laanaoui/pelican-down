@@ -50,7 +50,7 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext, e: Arc<Engine>, shot: Option<PathBuf>, screen: &str) -> App {
-        fonts(&cc.egui_ctx);
+        fonts(&cc.egui_ctx, shot.is_some());
         let opts = e.opts();
         theme(&cc.egui_ctx, opts.dark && shot.is_none(), opts.font);
         *e.ctx.lock().unwrap() = Some(cc.egui_ctx.clone());
@@ -133,7 +133,7 @@ impl App {
                 View::Queue(q) => i.queue.as_ref() == Some(q),
                 View::Grabs => false,
             })
-            .filter(|(_, i)| f.is_empty() || [&i.name, &i.url, &i.desc].iter().any(|t| t.to_lowercase().contains(&f)))
+            .filter(|(_, i)| f.is_empty() || i.holds(&f))
             .collect();
         if let Some((c, up)) = self.sort {
             if c == 0 {
@@ -153,11 +153,6 @@ impl App {
             }
         }
         v.iter().map(|(k, i)| (*k, i.id)).collect()
-    }
-    pub fn rows(&self) -> Vec<Item> {
-        let ids = self.ids();
-        let s = self.e.state();
-        ids.iter().filter_map(|(at, _)| s.items.get(*at).cloned()).collect()
     }
     pub fn act(&mut self, a: Act) {
         let sel: Vec<u64> = self.sel.iter().copied().collect();
@@ -378,13 +373,13 @@ impl App {
     fn list(&mut self, ui: &mut Ui) {
         if self.view == View::Grabs {
             ui.add_space(8.0);
-            let g = self.e.state().grabs.clone();
+            let g: Vec<String> = self.e.state().grabs.iter().map(|p| format!("{}   {}   ({} files)", p.name, p.start, p.found.len())).collect();
             if g.is_empty() {
                 ui.label("No grabber projects yet. Use Grabber to make one.");
             }
-            for (k, p) in g.iter().enumerate() {
-                if ui.link(format!("{}   {}   ({} files)", p.name, p.start, p.found.len())).clicked() {
-                    self.open(Kind::grab(p.clone(), Some(k)));
+            for (k, t) in g.iter().enumerate() {
+                if ui.link(t).clicked() {
+                    self.open_grab(k);
                 }
             }
             return;
@@ -432,7 +427,7 @@ impl App {
                 .body(|b| {
                     b.rows(row_h, rows.len(), |mut row| {
                         let (at, id) = rows[row.index()];
-                        let Some(i) = self.e.state().items.get(at).filter(|x| x.id == id).cloned() else { return };
+                        let Some(i) = self.e.state().items.get(at).filter(|x| x.id == id).map(Line::new) else { return };
                         let i = &i;
                         let on = self.sel.contains(&i.id);
                         row.set_selected(on);
@@ -449,7 +444,7 @@ impl App {
                                     3 => match i.status {
                                         Status::Complete => "Complete".to_string(),
                                         Status::Error => "Error".into(),
-                                        _ => match (i.percent(), hls) {
+                                        _ => match (i.percent, hls) {
                                             (Some(p), _) => format!("{:.2}%", p * 100.0),
                                             (_, Some((a, n))) => format!("{:.1}%", a as f32 * 100.0 / n.max(1) as f32),
                                             _ if i.done > 0 => fmt_size(i.done),
@@ -469,7 +464,7 @@ impl App {
                                 if *k == 0 {
                                     glyph(ui.painter(), Rect::from_min_size(pos2(r.left() + 6.0, r.center().y - 8.0), vec2(16.0, 16.0)), &i.category, ui.visuals().text_color());
                                     x = r.left() + 28.0;
-                                } else if *k == 1 && i.queue.is_some() {
+                                } else if *k == 1 && i.queued {
                                     glyph(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), "Queue", ui.visuals().weak_text_color());
                                 }
                                 let mut col = ui.visuals().text_color();
@@ -477,7 +472,7 @@ impl App {
                                     col = if ui.visuals().dark_mode { Color32::from_rgb(255, 140, 130) } else { Color32::from_rgb(180, 35, 24) };
                                 }
                                 if *k == 3 && i.status != Status::Complete {
-                                    let part = i.percent().or(hls.map(|(a, n)| a as f32 / n.max(1) as f32)).unwrap_or(0.0).clamp(0.0, 1.0);
+                                    let part = i.percent.or(hls.map(|(a, n)| a as f32 / n.max(1) as f32)).unwrap_or(0.0).clamp(0.0, 1.0);
                                     if part > 0.0 {
                                         let full = Rect::from_min_max(pos2(r.left() + 6.0, r.bottom() - 4.5), pos2(r.right() - 8.0, r.bottom() - 2.5));
                                         ui.painter().rect_filled(full, 1.0, grid);
@@ -529,8 +524,8 @@ impl App {
                                 }
                             });
                             for (p, t, on) in [
-                                (MenuPick::Unqueue, "Delete from queue", i.queue.is_some()), (MenuPick::Up, "Move up in queue", i.queue.is_some()),
-                                (MenuPick::Down, "Move down in queue", i.queue.is_some()), (MenuPick::Remove, "Remove", true), (MenuPick::Props, "Properties", true),
+                                (MenuPick::Unqueue, "Delete from queue", i.queued), (MenuPick::Up, "Move up in queue", i.queued),
+                                (MenuPick::Down, "Move down in queue", i.queued), (MenuPick::Remove, "Remove", true), (MenuPick::Props, "Properties", true),
                             ] {
                                 if ui.add_enabled(on, Button::new(t)).clicked() {
                                     menu = Some((i.id, p));
@@ -630,6 +625,12 @@ impl App {
             MenuPick::Props => self.open_props(id),
         }
     }
+    pub fn open_grab(&mut self, k: usize) {
+        let p = self.e.state().grabs.get(k).cloned();
+        if let Some(p) = p {
+            self.open(Kind::grab(p, Some(k)));
+        }
+    }
     pub fn open_props(&mut self, id: u64) {
         let i = self.e.state().get(id).cloned();
         if let Some(i) = i {
@@ -642,21 +643,24 @@ impl App {
             return;
         }
         self.view = View::All;
-        let rows = self.rows();
-        let from = self.anchor.and_then(|a| rows.iter().position(|r| r.id == a)).map(|p| p + 1).unwrap_or(0);
-        let hit = (0..rows.len()).map(|k| &rows[(from + k) % rows.len()]).find(|r| {
-            r.name.to_lowercase().contains(&f) || r.url.to_lowercase().contains(&f) || r.desc.to_lowercase().contains(&f)
-        });
-        if let Some(r) = hit {
-            self.sel = [r.id].into();
-            self.anchor = Some(r.id);
+        let rows = self.ids();
+        let from = self.anchor.and_then(|a| rows.iter().position(|r| r.1 == a)).map_or(0, |p| p + 1);
+        let hit = {
+            let s = self.e.state();
+            (0..rows.len()).map(|k| rows[(from + k) % rows.len()]).find(|r| s.items.get(r.0).is_some_and(|i| i.holds(&f))).map(|r| r.1)
+        };
+        if let Some(id) = hit {
+            self.sel = [id].into();
+            self.anchor = Some(id);
         }
     }
     fn export(&mut self, ef2: bool) {
         let ext = if ef2 { "ef2" } else { "txt" };
         let Some(p) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("downloads.{ext}")).save_file() else { return };
         let mut t = String::new();
-        for i in self.rows().iter().filter(|i| self.sel.len() < 2 || self.sel.contains(&i.id)) {
+        let ids = self.ids();
+        let s = self.e.state();
+        for i in ids.iter().filter(|r| self.sel.len() < 2 || self.sel.contains(&r.1)).filter_map(|r| s.items.get(r.0)) {
             if ef2 {
                 t += &format!("<\r\n{}\r\n", i.url);
                 if !i.referer.is_empty() {
@@ -667,6 +671,7 @@ impl App {
                 t += &format!("{}\r\n", i.url);
             }
         }
+        drop(s);
         if let Err(e) = std::fs::write(p, t) {
             self.open(Kind::Note(format!("Can't save the list: {e}")));
         }
@@ -686,6 +691,29 @@ impl App {
     fn quit(&mut self) {
         self.quitting = true;
         self.e.exit();
+    }
+}
+
+/// What the list shows of one download, so the rest isn't copied for every frame.
+struct Line {
+    id: u64,
+    name: String,
+    category: String,
+    desc: String,
+    error: String,
+    size: Option<u64>,
+    done: u64,
+    percent: Option<f32>,
+    status: Status,
+    last_try: i64,
+    queued: bool,
+}
+impl Line {
+    fn new(i: &Item) -> Line {
+        Line {
+            id: i.id, name: i.name.clone(), category: i.category.clone(), desc: i.desc.clone(), error: i.error.clone(), size: i.size, done: i.done,
+            percent: i.percent(), status: i.status, last_try: i.last_try, queued: i.queue.is_some(),
+        }
     }
 }
 

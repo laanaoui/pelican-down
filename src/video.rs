@@ -173,7 +173,13 @@ fn look(o: &Options, page: &str) -> Result<Value, String> {
         }
     }
     let j: Value = serde_json::from_slice(&out.join().unwrap_or_default()).map_err(|_| reason(&String::from_utf8_lossy(&err.join().unwrap_or_default())))?;
-    Ok(json!({ "helper": true, "rows": rows(&j, page, joiner()), "join": joiner() }))
+    let join = joiner();
+    let v = rows(&j, page, join);
+    // a site under strain may leave the versions out for a while
+    if v.is_empty() {
+        return Err("The site offered nothing to save just now. Try again in a moment.".into());
+    }
+    Ok(json!({ "helper": true, "rows": v, "join": join }))
 }
 /// One row for each height, then subtitles.
 fn rows(j: &Value, page: &str, join: bool) -> Vec<Value> {
@@ -194,7 +200,7 @@ fn rows(j: &Value, page: &str, join: bool) -> Vec<Value> {
             None => hs.push((h, n)),
         }
     }
-    hs.sort_by(|a, b| b.0.cmp(&a.0));
+    hs.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut v: Vec<Value> = hs
         .iter()
         .map(|(h, n)| json!({ "url": link(page, &h.to_string(), &format!("{title} {h}p.mp4"), *n), "kind": "MP4", "h": h, "size": n }))

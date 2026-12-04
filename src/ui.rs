@@ -52,7 +52,7 @@ impl App {
     pub fn new(cc: &eframe::CreationContext, e: Arc<Engine>, shot: Option<PathBuf>, screen: &str) -> App {
         fonts(&cc.egui_ctx, shot.is_some());
         let opts = e.opts();
-        look::theme(&cc.egui_ctx, opts.dark && shot.is_none(), opts.font);
+        look::theme(&cc.egui_ctx, if shot.is_none() { opts.theme } else { 1 }, opts.font);
         *e.ctx.lock().unwrap() = Some(cc.egui_ctx.clone());
         #[cfg(windows)]
         let tray = if shot.is_none() {
@@ -202,7 +202,9 @@ impl App {
         let o = self.opts.clone();
         self.set_opts(o);
     }
-    pub fn set_opts(&mut self, o: Options) {
+    pub fn set_opts(&mut self, mut o: Options) {
+        o.dark = o.theme != 1;
+        let relook = o.theme != self.opts.theme || o.font != self.opts.font;
         if o.run_at_startup != self.opts.run_at_startup && !self.e.demo {
             platform::set_startup(std::env::current_exe().ok().filter(|_| o.run_at_startup).as_deref());
         }
@@ -210,6 +212,11 @@ impl App {
         self.opts = o.clone();
         self.e.state().options = o;
         self.e.save();
+        if relook {
+            if let Some(c) = self.e.ctx.lock().unwrap().clone() {
+                self.set_look(&c);
+            }
+        }
     }
 
     /// Adds what was pasted, dropped or typed.
@@ -673,7 +680,11 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             if self.opts.close_to_tray && self.shot.is_none() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                // Windows hides to the tray; elsewhere there is no tray, so tuck it into the Dock
+                #[cfg(windows)]
                 platform::show(false);
+                #[cfg(not(windows))]
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
             } else {
                 self.e.stop_all();
                 self.e.save();

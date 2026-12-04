@@ -31,7 +31,7 @@ while [[ $# -gt 0 ]]; do
 done
 has() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-ARCH="$(uname -m)"
+ARCH="${PDM_ARCH:-$(uname -m)}"  # PDM_ARCH/PDM_BIN: package a cross-built program
 case "$ARCH" in
   x86_64) DEB_ARCH=amd64 ;;
   aarch64 | arm64) ARCH=aarch64; DEB_ARCH=arm64 ;;
@@ -49,9 +49,9 @@ STAGE="$WORK/root"
 rm -rf "$WORK"
 
 # ---- one usr/ tree, shared by every format ----
-install -Dm755 "$TARGET_DIR/release/pdm" "$STAGE/usr/bin/pdm"
+install -Dm755 "${PDM_BIN:-$TARGET_DIR/release/pdm}" "$STAGE/usr/bin/pdm"
 install -Dm644 "$HERE/pdm.desktop" "$STAGE/usr/share/applications/pdm.desktop"
-for s in 16 32 48 128; do
+for s in 16 32 48 128 256; do
   install -Dm644 "$ROOT/browser-addon/icon$s.png" "$STAGE/usr/share/icons/hicolor/${s}x${s}/apps/pdm.png"
 done
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$STAGE/usr/share/applications/pdm.desktop"; fi
@@ -102,7 +102,7 @@ if has appimage; then
   cp -R "$STAGE" "$APPDIR"
   ln -s usr/bin/pdm "$APPDIR/AppRun"
   cp "$HERE/pdm.desktop" "$APPDIR/pdm.desktop"
-  cp "$ROOT/browser-addon/icon128.png" "$APPDIR/pdm.png"
+  cp "$ROOT/browser-addon/icon256.png" "$APPDIR/pdm.png"
   ln -s pdm.png "$APPDIR/.DirIcon"
   # Extract-and-run works without FUSE (containers, CI); the static runtime means users
   # don't need libfuse2 either.

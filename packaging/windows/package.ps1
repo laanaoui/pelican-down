@@ -82,8 +82,8 @@ Sign-File (Join-Path $Stage 'pdm.exe')
 
 # An .ico made of the add-on's PNG pictures (PNG-in-ICO, as the program's own setup does).
 $Ico = Join-Path $Stage 'pdm.ico'
-$pngs = 16, 32, 48, 128 | ForEach-Object { , [IO.File]::ReadAllBytes((Join-Path $Root "browser-addon\icon$_.png")) }
-$sizes = 16, 32, 48, 128
+$pngs = 16, 32, 48, 128, 256 | ForEach-Object { , [IO.File]::ReadAllBytes((Join-Path $Root "browser-addon\icon$_.png")) }
+$sizes = 16, 32, 48, 128, 0  # 0 means 256 in an .ico
 $ms = New-Object IO.MemoryStream
 $w = New-Object IO.BinaryWriter $ms
 $w.Write([UInt16]0); $w.Write([UInt16]1); $w.Write([UInt16]$pngs.Count)

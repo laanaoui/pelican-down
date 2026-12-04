@@ -62,6 +62,9 @@ fn pick_row(ui: &mut Ui, t: &str, w: f32, v: &mut String, all: &[&str]) -> bool 
         *v != old
     })
 }
+fn pick_theme(ui: &mut Ui, v: &mut u8) {
+    row(ui, "Theme", 220.0, |ui| crate::look::seg(ui, v, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]));
+}
 fn area(ui: &mut Ui, id: &str, v: &mut String, h: f32) {
     ScrollArea::vertical().id_salt(id).max_height(h + 4.0).show(ui, |ui| {
         ui.add(TextEdit::multiline(v).desired_rows(((h - 12.0) / 16.0) as usize).desired_width(f32::INFINITY).margin(Margin::symmetric(8, 6)));
@@ -137,6 +140,10 @@ impl App {
             });
             switch_row(ui, &mut o.panels, "Show the download bar on videos");
             switch_row(ui, &mut o.link_menu, "Show the command in the right-click menu");
+        });
+        card(ui, |ui| {
+            caption(ui, "Look");
+            pick_theme(ui, &mut o.theme);
         });
         card(ui, |ui| {
             caption(ui, "Keys");

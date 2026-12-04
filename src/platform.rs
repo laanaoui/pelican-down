@@ -438,7 +438,7 @@ pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
 
 /// The program's mark: three lines above a tray, on a blue tile.
 pub fn icon() -> (Vec<u8>, u32, u32) {
-    let im = image::load_from_memory(include_bytes!("../browser-addon/icon32.png")).map(|i| i.to_rgba8()).unwrap_or_default();
+    let im = image::load_from_memory(include_bytes!("../browser-addon/icon256.png")).map(|i| i.to_rgba8()).unwrap_or_default();
     let (w, h) = im.dimensions();
     (im.into_raw(), w, h)
 }

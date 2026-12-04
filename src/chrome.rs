@@ -40,6 +40,12 @@ impl App {
                 if look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
                     self.save_opts();
                 }
+                let mut t = self.opts.theme;
+                if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
+                    self.opts.theme = t;
+                    self.save_opts();
+                    self.set_look(ui.ctx());
+                }
                 if wide > 560.0 {
                     self.limit_chip(ui);
                 }
@@ -166,14 +172,18 @@ impl App {
         ui.menu_button("Language", |ui| {
             let _ = ui.radio(true, "English");
         });
-        ch |= ui.checkbox(&mut self.opts.dark, "Use the Windows dark mode").changed();
+        ui.menu_button("Theme", |ui| {
+            for (n, t) in [(0u8, "Auto"), (1, "Light"), (2, "Dark")] {
+                ch |= ui.radio_value(&mut self.opts.theme, n, t).changed();
+            }
+        });
         if ch {
-            self.set_look(ui.ctx());
             self.save_opts();
+            self.set_look(ui.ctx());
         }
     }
     pub fn set_look(&self, ctx: &Context) {
-        look::theme(ctx, self.opts.dark && self.shot.is_none(), self.opts.font);
+        look::theme(ctx, if self.shot.is_none() { self.opts.theme } else { 1 }, self.opts.font);
     }
     pub fn title(&self) -> String {
         match &self.view {

@@ -213,6 +213,8 @@ pub struct Options {
     pub speed_on: bool,
     pub speed_kb: u64,
     pub dark: bool,
+    /// 0 = like the system, 1 = light, 2 = dark.
+    pub theme: u8,
     pub font: f32,
     pub cols: [bool; 8],
     pub browsers: Vec<(String, bool)>,
@@ -262,7 +264,7 @@ impl Default for Options {
             proxy_user: String::new(), proxy_pass: Secret::default(), proxy_skip: "localhost,127.0.0.1".into(),
             logins: vec![], dial_entry: String::new(), dial_user: String::new(), dial_pass: Secret::default(),
             sound_done: String::new(), sound_done_on: false, sound_fail: String::new(), sound_fail_on: false,
-            sound_queue: String::new(), sound_queue_on: false, speed_on: false, speed_kb: 512, dark: true, font: 12.0, cols: [true; 8],
+            sound_queue: String::new(), sound_queue_on: false, speed_on: false, speed_kb: 512, dark: true, theme: 0, font: 12.0, cols: [true; 8],
             browsers: ["Google Chrome", "Microsoft Edge", "Opera", "Other Chromium browsers"].iter().map(|b| (b.to_string(), true)).collect(),
             prevent_key: "Alt".into(), force_key: "Ctrl".into(), link_menu: true, panels: true, helper_auto: true, history: vec![], skip_addrs: String::new(), quota_warn: true, queue_panel: true, ignore_modified: false,
             dup_link: 0, proxy_retry: true, proxy_script: String::new(), proxy_http: true, proxy_https: true, ftp_pasv: true,

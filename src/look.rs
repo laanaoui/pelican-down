@@ -76,8 +76,8 @@ pub fn of(dark: bool) -> &'static Pal {
     if dark { &DARK } else { &LIGHT }
 }
 
-/// `follow` = use Windows' dark colours when Windows is dark.
-pub fn theme(ctx: &Context, follow: bool, size: f32) {
+/// `mode`: 0 = like the system, 1 = light, 2 = dark.
+pub fn theme(ctx: &Context, mode: u8, size: f32) {
     let line = |c| Stroke::new(1.0_f32, c);
     for (t, p) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
         let mut x = if t == Theme::Dark { Visuals::dark() } else { Visuals::light() };
@@ -115,7 +115,7 @@ pub fn theme(ctx: &Context, follow: bool, size: f32) {
         x.window_shadow = x.popup_shadow;
         ctx.set_visuals_of(t, x);
     }
-    ctx.set_theme(if follow { ThemePreference::System } else { ThemePreference::Light });
+    ctx.set_theme(match mode { 0 => ThemePreference::System, 2 => ThemePreference::Dark, _ => ThemePreference::Light });
     ctx.all_styles_mut(|s| {
         for (t, n) in [(TextStyle::Body, size), (TextStyle::Button, size), (TextStyle::Small, size - 1.0), (TextStyle::Monospace, size - 0.5)] {
             let f = if t == TextStyle::Monospace { FontFamily::Monospace } else { FontFamily::Proportional };

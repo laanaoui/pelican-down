@@ -61,13 +61,13 @@ for t in "${TARGETS[@]}"; do inputs+=("$TARGET_DIR/$t/release/pdm"); done
 lipo -create -output "$APP/Contents/MacOS/pdm" "${inputs[@]}"
 lipo -info "$APP/Contents/MacOS/pdm"
 
-# Icon: the 128 px add-on picture scaled into an .iconset, then iconutil.
+# Icon: the 1024 px picture scaled into an .iconset, then iconutil.
 ICONSET="$WORK/pdm.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
-  sips -z "$s" "$s" "$ROOT/browser-addon/icon128.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z "$s" "$s" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   d=$((s * 2))
-  sips -z "$d" "$d" "$ROOT/browser-addon/icon128.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z "$d" "$d" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/pdm.icns"
 

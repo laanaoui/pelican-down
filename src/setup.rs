@@ -206,7 +206,7 @@ pub fn run(job: Job, args: &[String], shot: Option<PathBuf>) -> eframe::Result {
         .with_icon(IconData { rgba: px, width: w, height: h });
     eframe::run_native("pdm-setup", eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() }, Box::new(move |cc| {
         look::fonts(&cc.egui_ctx, shot.is_some());
-        look::theme(&cc.egui_ctx, shot.is_none(), 13.0);
+        look::theme(&cc.egui_ctx, if shot.is_none() { 0 } else { 1 }, 13.0);
         Ok(Box::new(Window { job, desktop: true, data: false, busy: false, answer: Default::default(), shot, frames: 0 }))
     }))
 }

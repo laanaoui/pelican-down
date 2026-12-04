@@ -50,7 +50,7 @@ async function send(url, referer, filename) {
 // The versions of a split video, asked of the program; it may say "wait".
 async function versions(url) {
   try {
-    const r = await fetch(APP + "/video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(5000) });
+    const r = await fetch(APP + "/video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(15000) });
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }

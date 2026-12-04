@@ -145,10 +145,12 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
     // nothing whole was seen: the program may know the page's versions
     if (!list.length || list.every(x => x.only)) {
       const page = location.href;
-      let r, t = 0;
+      let r, t = 0, miss = 0;
       do {
         if (t) { show([words(r.getting ? "Setting up the video helper, once only. " + r.getting : r.getting === "" ? "Setting up the video helper, once only." : "Looking for the versions of this video...")]); if (r.getting !== undefined) t = 1; await new Promise(f => setTimeout(f, 700)); }
         r = await ask({ cmd: "video", url: page });
+        // a busy program can miss one question
+        if (r) miss = 0; else if (++miss < 6) r = { wait: true };
         if (!root || v !== video || !open || page !== location.href) return;
       } while (r && r.wait && ++t < 140);
       if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);

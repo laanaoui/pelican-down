@@ -6,21 +6,21 @@
   theme((await chrome.storage.local.get("app")).app?.dark);
   const [app, other, st, [tab]] = await Promise.all([ask({ cmd: "ping" }), ask({ cmd: "rival" }), chrome.storage.local.get("paused"), chrome.tabs.query({ active: true, currentWindow: true })]);
   if (app) theme(app.dark);
-  if (app) say("Connected to the program", "on"); else say("The program isn't running", "off");
+  if (app) say("Connected", "on"); else say("PDM is closed", "off");
   $("w").hidden = !!app;
   $("w").onclick = async () => {
     say("Starting...");
     const j = await ask({ cmd: "wake" });
-    if (j) say("Connected to the program", "on"); else say("Couldn't start it. Open the program once yourself, then try again.", "off");
+    if (j) say("Connected", "on"); else say("PDM did not start. Open PDM. Then try again.", "off");
     $("w").hidden = !!j;
   };
   if (other) {
     const box = $("r"), [text, off] = box.children;
     box.hidden = false;
-    text.textContent = other.name + " is also on and may take the same downloads.";
+    text.textContent = other.name + " is on. It can take the same downloads.";
     off.onclick = async () => {
       try { await chrome.management.setEnabled(other.id, false); box.hidden = true; }
-      catch { text.textContent = "Chrome didn't allow it. Switch " + other.name + " off on the extensions page."; }
+      catch { text.textContent = "The browser refused. Set " + other.name + " to off on the extensions page."; }
     };
   }
   $("p").checked = !!st.paused;
@@ -38,7 +38,7 @@
     b.title = x.url;
     b.onclick = async () => {
       const ok = await ask({ cmd: "send", url: x.url, page: tab.url });
-      if (ok) say("Sent to the program", "on"); else say("The program couldn't be started.", "off");
+      if (ok) say("Added to PDM", "on"); else say("PDM did not start.", "off");
     };
     return b;
   }));

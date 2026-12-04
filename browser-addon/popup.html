@@ -4,12 +4,12 @@
 <meta name="color-scheme" content="light dark">
 <title>Parallel Download Manager</title>
 <style>
-  :root { color-scheme: light; --bg: #fafafb; --raised: #fff; --ink: #1c2128; --soft: #5b6672; --line: #e2e5e9; --hover: #eef1f4; --sel: #dbeef3; --accent: #0d7490; --link: #0d7490; --good: #1a7f4b; --bad: #b42318 }
-  :root.dark { color-scheme: dark; --bg: #1b1e22; --raised: #22262b; --ink: #e6e9ed; --soft: #a3adb8; --line: #3a4047; --hover: #30353c; --sel: #184654; --link: #5cc3dc; --good: #4cc38a; --bad: #ff8f80 }
+  :root { color-scheme: light; --bg: #f2f1ee; --side: #e9e8e4; --raised: #faf9f7; --ink: #111113; --soft: #5c5c58; --line: #cecdcb; --hover: #e3e2de; --sel: #dde5f0; --accent: #1659c4; --on: #fff; --link: #1659c4; --good: #1a7f37; --bad: #b42318 }
+  :root.dark { color-scheme: dark; --bg: #1c1c1a; --side: #151514; --raised: #242422; --ink: #ececea; --soft: #a6a6a1; --line: #3d3d3a; --hover: #2d2d2a; --sel: #22304a; --accent: #6c9cf5; --on: #10131a; --link: #6c9cf5; --good: #5cc27a; --bad: #ff8f80 }
   * { box-sizing: border-box }
   body { font: 12px/1.4 "Segoe UI", system-ui, sans-serif; width: 340px; margin: 0; background: var(--bg); color: var(--ink) }
-  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--raised); border-bottom: 1px solid var(--line) }
-  .tile { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 7px; background: var(--accent); color: #fff }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--side); border-bottom: 1px solid var(--line) }
+  .tile { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 7px; background: var(--accent); color: var(--on) }
   h1 { font-size: 13px; font-weight: 600; margin: 0 }
   #s { margin: 0; color: var(--soft); display: flex; align-items: center; gap: 6px }
   #s::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--soft) }
@@ -19,17 +19,17 @@
   h2 { font-size: 12px; font-weight: 600; margin: 14px 0 6px; color: var(--soft) }
   svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
   .tile svg { width: 18px; height: 18px; stroke-width: 1.8 }
-  button { font: inherit; color: inherit; cursor: pointer; border-radius: 5px; border: 1px solid var(--line); background: var(--raised); padding: 6px 12px; transition: background-color .08s }
+  button { font: inherit; color: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); padding: 6px 12px; transition: background-color .08s }
   button:hover { background: var(--hover) }
   button:active { background: var(--sel) }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--link); outline-offset: 1px }
-  #w { width: 100%; margin-bottom: 10px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600 }
+  #w { width: 100%; margin-bottom: 10px; background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600 }
   #w:hover { filter: brightness(1.08) }
-  #r { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; background: var(--raised) }
+  #r { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised) }
   #r p { margin: 0 0 8px }
   label { display: flex; align-items: center; gap: 8px; cursor: pointer }
   input { accent-color: var(--accent); margin: 0; width: 15px; height: 15px }
-  #m { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 4px; max-height: 260px; overflow: auto; scrollbar-width: thin }
+  #m { border: 1px solid var(--line); border-radius: 12px; background: var(--raised); padding: 4px; max-height: 260px; overflow: auto; scrollbar-width: thin }
   #m button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; background: none; text-align: left }
   #m button:hover { background: var(--hover) }
   #m svg { color: var(--soft) }
@@ -42,15 +42,15 @@
   @media (prefers-reduced-motion: reduce) { button { transition: none } }
 </style>
 <header>
-  <span class="tile"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5 7l3 3 3-3M2.5 10.5v3h11v-3"/></svg></span>
+  <span class="tile"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7.5M4.2 2v5M11.8 2v5M2.5 13.5h11"/></svg></span>
   <div><h1>Parallel Download Manager</h1><p id="s" role="status">Checking...</p></div>
 </header>
 <main>
-  <button id="w" hidden>Start the program</button>
-  <div id="r" hidden><p></p><button>Switch it off</button></div>
-  <label><input type="checkbox" id="p"> Let the browser download files itself</label>
+  <button id="w" hidden>Start PDM</button>
+  <div id="r" hidden><p></p><button>Set to off</button></div>
+  <label><input type="checkbox" id="p"> Let the browser download files</label>
   <h2>Media on this page</h2>
-  <div id="m"><p class="none">None found yet.</p></div>
+  <div id="m"><p class="none">No media found.</p></div>
 </main>
 <script src="popup.js"></script>
 </html>

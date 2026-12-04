@@ -18,6 +18,11 @@ pub struct Pick {
     pub what: String,
     pub name: String,
     pub size: Option<u64>,
+    pub referer: String,
+}
+/// A video list as a whole, best version.
+pub fn whole(url: &str, referer: &str) -> Pick {
+    Pick { page: url.into(), what: "0".into(), name: String::new(), size: None, referer: referer.into() }
 }
 pub fn parse(u: &str) -> Option<Pick> {
     let (page, f) = u.split_once('#')?;
@@ -25,13 +30,13 @@ pub fn parse(u: &str) -> Option<Pick> {
         return None;
     }
     let q: HashMap<String, String> = url::form_urlencoded::parse(f.as_bytes()).into_owned().collect();
-    let what = q["pdm"].clone();
+    let what = q.get("pdm")?.clone();
     let sub = what.strip_prefix("sub-");
     let ok = match sub {
         Some(l) => !l.is_empty() && l.len() < 24 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
         None => what.len() < 6 && what.parse::<u32>().is_ok() && what.chars().all(|c| c.is_ascii_digit()),
     };
-    ok.then(|| Pick { page: page.into(), what, name: clean_name(q.get("name").map(String::as_str).unwrap_or("video.mp4")), size: q.get("size").and_then(|s| s.parse().ok()).filter(|n| *n > 0) })
+    ok.then(|| Pick { page: page.into(), what, name: clean_name(q.get("name").map(String::as_str).unwrap_or("video.mp4")), size: q.get("size").and_then(|s| s.parse().ok()).filter(|n| *n > 0), referer: String::new() })
 }
 fn link(page: &str, what: &str, name: &str, size: u64) -> String {
     let f: String = url::form_urlencoded::Serializer::new(String::new()).append_pair("pdm", what).append_pair("size", &size.to_string()).append_pair("name", name).finish();
@@ -72,7 +77,13 @@ fn command(o: &Options, page: &str) -> Option<Command> {
         c.env("HTTP_PROXY", &p).env("HTTPS_PROXY", &p).env("NO_PROXY", o.proxy_skip.replace(' ', ""));
     };
     let off = match o.proxy {
-        ProxyMode::System => false,
+        ProxyMode::System => {
+            // the helper reads Windows' servers by itself, but not its script
+            if let Some(p) = Some(platform::windows_proxy()).filter(|w| !w.script.is_empty()).and_then(|w| w.pick(page)) {
+                proxy(p);
+            }
+            false
+        }
         ProxyMode::None => true,
         ProxyMode::Manual if o.proxy_https => match url::Url::parse(&format!("{}://{}:{}", o.proxy_type, o.proxy_host, o.proxy_port)) {
             Ok(mut u) => {
@@ -111,7 +122,7 @@ fn end(c: &mut Child) {
 }
 /// The last line the helper complained with, short enough to show.
 fn reason(t: &str) -> String {
-    let l = t.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("The video helper couldn't read this page");
+    let l = t.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("The video helper cannot read this page.");
     l.trim_start_matches("ERROR:").trim().chars().take(200).collect()
 }
 fn listen(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
@@ -159,7 +170,7 @@ pub fn list(e: &std::sync::Arc<crate::engine::Engine>, page: &str) -> Value {
     json!({ "helper": true, "wait": true })
 }
 fn look(o: &Options, page: &str) -> Result<Value, String> {
-    let mut c = command(o, page).ok_or("The video helper can't be used")?.args(["-J", "--", page]).spawn().map_err(|e| e.to_string())?;
+    let mut c = command(o, page).ok_or("The video helper is not available.")?.args(["-J", "--", page]).spawn().map_err(|e| e.to_string())?;
     let (out, err) = (listen(c.stdout.take().unwrap()), listen(c.stderr.take().unwrap()));
     let t = Instant::now();
     loop {
@@ -167,7 +178,7 @@ fn look(o: &Options, page: &str) -> Result<Value, String> {
             Ok(Some(_)) => break,
             _ if t.elapsed() > Duration::from_secs(90) => {
                 end(&mut c);
-                return Err("The video helper took too long".into());
+                return Err("The video helper took too much time.".into());
             }
             _ => std::thread::sleep(Duration::from_millis(100)),
         }
@@ -177,7 +188,7 @@ fn look(o: &Options, page: &str) -> Result<Value, String> {
     let v = rows(&j, page, join);
     // a site under strain may leave the versions out for a while
     if v.is_empty() {
-        return Err("The site offered nothing to save just now. Try again in a moment.".into());
+        return Err("The site gave no video. Try again.".into());
     }
     Ok(json!({ "helper": true, "rows": v, "join": join }))
 }
@@ -231,12 +242,15 @@ pub enum Got {
 /// far and the size of the whole, once known. Run again, it continues.
 pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, mut step: impl FnMut(u64, u64, Option<u64>)) -> Got {
     if let Err(e) = std::fs::create_dir_all(dir) {
-        return Got::Failed(format!("Can't use the temporary folder: {e}"));
+        return Got::Failed(format!("PDM cannot use the temporary folder. {e}"));
     }
-    let Some(mut c) = command(o, &p.page) else { return Got::Failed("The video helper (yt-dlp) isn't installed yet. See Downloads, Set up the browser add-on.".into()) };
+    let Some(mut c) = command(o, &p.page) else { return Got::Failed("The video helper is not installed. Select Help, Browser add-on.".into()) };
     c.args(["--newline", "--no-mtime", "--no-part", "--continue"]).arg("-P").arg(dir).args(["-o", "v.%(ext)s"]);
     c.args(["-R", &o.retries.to_string(), "-N", &o.conns_for(&p.page).clamp(1, 16).to_string()]);
     c.args(["--progress-template", "download:PDM %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"]);
+    if !p.referer.is_empty() {
+        c.args(["--referer", &p.referer]);
+    }
     if rate > 0 {
         c.args(["-r", &rate.to_string()]);
     }
@@ -244,8 +258,12 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
         c.args(["--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", l, "--sub-format", "ttml/vtt/best"]);
     } else {
         let h = &p.what;
+        if h == "0" {
+            c.args(["-f", if joiner() { "bv*+ba/b" } else { "b" }, "--merge-output-format", "mp4"]);
+        }
         let one = format!("b[height={h}][ext=mp4]/b[height={h}]");
-        if joiner() {
+        if h == "0" {
+        } else if joiner() {
             c.args(["-f", &format!("bv*[height={h}][ext=mp4]+ba[ext=m4a]/bv*[height={h}]+ba/{one}/bv*[height={h}]"), "--merge-output-format", "mp4", "-S", "vcodec:h264"]);
         } else {
             c.args(["-f", &one]);
@@ -253,7 +271,7 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
     }
     let mut c = match c.args(["--", &p.page]).spawn() {
         Ok(c) => c,
-        Err(e) => return Got::Failed(format!("The video helper can't be started: {e}")),
+        Err(e) => return Got::Failed(format!("The video helper cannot start. {e}")),
     };
     let err = listen(c.stderr.take().unwrap());
     let (tx, rx) = std::sync::mpsc::channel();
@@ -304,7 +322,7 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
     v.sort();
     match v.pop() {
         Some((n, f)) if n > 0 => Got::File(f),
-        _ => Got::Failed("The video helper saved nothing".into()),
+        _ => Got::Failed("The video helper saved no file.".into()),
     }
 }
 

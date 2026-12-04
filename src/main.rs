@@ -5,10 +5,12 @@ mod dialogs;
 mod engine;
 mod grabber;
 mod helper;
+mod look;
 mod model;
 mod net;
 mod platform;
 mod server;
+mod setup;
 mod ui;
 mod video;
 
@@ -25,6 +27,14 @@ fn main() -> eframe::Result {
     let shot = val("--screenshot").map(PathBuf::from);
     let screen = val("--screen").unwrap_or_default();
     let demo = shot.is_some();
+    let job = match screen.as_str() {
+        "setup" => Some(setup::Job::Install),
+        "uninstall" => Some(setup::Job::Uninstall),
+        _ => setup::wanted(&args),
+    };
+    if let Some(j) = job {
+        return setup::run(j, &args, shot);
+    }
     let tray = args.iter().any(|a| a.eq_ignore_ascii_case("/tray"));
 
     if !demo {
@@ -50,7 +60,7 @@ fn main() -> eframe::Result {
     let (px, w, h) = platform::icon();
     let mut vp = egui::ViewportBuilder::default()
         .with_title(if demo { "Parallel Download Manager (check)" } else { platform::TITLE })
-        .with_inner_size(if demo && !screen.is_empty() { [900.0, 620.0] } else { [800.0, 440.0] })
+        .with_inner_size(if demo && !matches!(screen.as_str(), "" | "simple" | "wide") { [900.0, 620.0] } else if demo && screen.is_empty() { [800.0, 440.0] } else { [1120.0, 680.0] })
         .with_min_inner_size([520.0, 320.0])
         .with_icon(egui::IconData { rgba: px, width: w, height: h });
     if demo {

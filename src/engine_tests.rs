@@ -187,9 +187,9 @@ fn queue_runs_everything() {
     let u = serve(s);
     let ids: Vec<u64> = (0..6).map(|_| put(&e, &d, &u)).collect();
     for i in &mut e.state().items {
-        i.queue = Some("Main download queue".into());
+        i.queue = Some(MAIN.into());
     }
-    e.start_queue("Main download queue");
+    e.start_queue(MAIN);
     for id in &ids {
         assert_eq!(wait(&e, *id).status, Status::Complete);
     }

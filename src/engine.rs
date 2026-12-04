@@ -194,7 +194,19 @@ impl Engine {
         }
         // one writer at a time, never a half-written list, and nothing when nothing changed
         let mut last = self.saved.lock().unwrap();
-        let Ok(t) = serde_json::to_string(&*self.state()) else { return };
+        let t = {
+            let mut s = self.state();
+            // a password not to be kept stays in memory only
+            let keep = s.options.dial_save;
+            let pass = std::mem::take(&mut s.options.dial_pass);
+            if keep {
+                s.options.dial_pass = pass.clone();
+            }
+            let t = serde_json::to_string(&*s);
+            s.options.dial_pass = pass;
+            t
+        };
+        let Ok(t) = t else { return };
         let sum = {
             let mut h = std::hash::DefaultHasher::new();
             t.hash(&mut h);
@@ -255,7 +267,7 @@ impl Engine {
             let warn = s.options.quota_warn;
             drop(s);
             if warn {
-                self.push(Ev::Note("The download limit for this period is used up. Downloads continue when it resets.".into()));
+                self.push(Ev::Note("The download limit is reached. Downloads continue when the limit period ends.".into()));
             }
             return;
         }
@@ -332,9 +344,7 @@ impl Engine {
         if let Some(p) = s.items.iter().position(|i| i.id == id) {
             let i = s.items.remove(p);
             let _ = fs::remove_file(part);
-            if crate::video::parse(&i.url).is_some() {
-                let _ = fs::remove_dir_all(crate::video::folder(&s.options, id));
-            }
+            let _ = fs::remove_dir_all(crate::video::folder(&s.options, id));
             if delete_file && i.status == Status::Complete {
                 let _ = fs::remove_file(i.path());
             }
@@ -376,7 +386,7 @@ impl Engine {
             }
             End::Restart => {
                 i.status = Status::Error;
-                i.error = "The server keeps changing the file".into();
+                i.error = "The file changes on the server all the time.".into();
                 Ev::Failed
             }
             End::Error(m) => {
@@ -428,7 +438,7 @@ impl Engine {
         }
         let part = o.temp.join(format!("{id}.part"));
         if let Err(e) = fs::create_dir_all(&o.temp) {
-            return End::Error(format!("Can't use the temporary folder: {e}"));
+            return End::Error(format!("PDM cannot use the temporary folder. {e}"));
         }
         let mut client = match net::client(&o) {
             Ok(c) => c,
@@ -436,7 +446,10 @@ impl Engine {
         };
         let req = net::Req::from_item(&item, &o);
         if net::is_hls(&item.url, "") {
-            return self.run_hls(id, job, &o, &client, &req, &part, item.hls_index, item.done);
+            return self.run_hls(job, &o, &client, &req, &part, &item);
+        }
+        if net::is_dash(&item.url, "") && crate::video::helper() {
+            return self.run_list(id, job, &o, &item);
         }
         let fresh = item.segs.is_empty() || !item.resumable || !part.exists();
         let mut first: Option<net::Opened> = None;
@@ -452,7 +465,7 @@ impl Engine {
                     Ok(x) => break x,
                     Err(net::NetErr::Retry(m)) if tries < o.retries.min(5) => {
                         tries += 1;
-                        job.live.lock().unwrap().msg = format!("{m} - trying again ({tries})");
+                        job.live.lock().unwrap().msg = format!("{m} Try {tries}.");
                         nap(job, 2000);
                     }
                     // a link from the browser may need the proxy the browser uses
@@ -467,15 +480,19 @@ impl Engine {
                 }
             };
             if net::is_hls(&item.url, &op.ctype) {
-                return self.run_hls(id, job, &o, &client, &req, &part, 0, 0);
+                return self.run_hls(job, &o, &client, &req, &part, &Item { hls_index: 0, done: 0, ..item });
+            }
+            if net::is_dash("", &op.ctype) && crate::video::helper() {
+                drop(op);
+                return self.run_list(id, job, &o, &item);
             }
             let f = match fs::File::create(&part) {
                 Ok(f) => f,
-                Err(e) => return End::Error(format!("Can't write the temporary file: {e}")),
+                Err(e) => return End::Error(format!("PDM cannot write the temporary file. {e}")),
             };
             if let Some(n) = op.size {
                 if let Err(e) = f.set_len(n) {
-                    return End::Error(format!("Not enough room on the disk: {e}"));
+                    return End::Error(format!("The disk is full. {e}"));
                 }
             }
             check = if op.etag.is_empty() { op.modified.clone() } else { op.etag.clone() };
@@ -516,12 +533,11 @@ impl Engine {
         {
             let mut l = job.live.lock().unwrap();
             l.target = if l.resumable { max } else { 1 };
-            l.msg = "Receiving data...".into();
+            l.msg = "Receiving...".into();
         }
         let sh = Arc::new(Shared { job: job.clone(), e: self.clone(), client, req, part: part.clone(), check });
         let mut fails = 0u32;
         let mut last_bytes = 0u64;
-        let mut slot = 0usize;
         loop {
             if job.cancel.load(Ordering::Relaxed) {
                 return End::Stopped;
@@ -564,7 +580,7 @@ impl Engine {
                     }
                     fails += 1;
                     l.target = if l.resumable { max } else { 1 };
-                    l.msg = format!("{err} - trying again ({fails})");
+                    l.msg = format!("{err} Try {fails}.");
                     pause = (1000 * fails as u64).min(10_000);
                 } else {
                     // add connections gradually, one per pass
@@ -576,16 +592,14 @@ impl Engine {
                                 l.conns.len() - 1
                             });
                             l.conns[c] = Conn { got: l.conns[c].got, info: "Connecting...".into(), on: true };
-                            slot = c;
                             spawn.push((si << 16 | c, first.take()));
                         }
                     }
-                    if l.msg.contains("trying again") && now_bytes > 0 && alive > 0 {
-                        l.msg = "Receiving data...".into();
+                    if l.msg != RECEIVING && now_bytes > 0 && alive > 0 {
+                        l.msg = "Receiving...".into();
                     }
                 }
             }
-            let _ = slot;
             for (k, op) in spawn {
                 let sh = sh.clone();
                 std::thread::spawn(move || sh.worker(k >> 16, k & 0xffff, op));
@@ -606,7 +620,7 @@ impl Engine {
                 i.segs.clear();
             }
         }
-        job.live.lock().unwrap().msg = "Putting the file together...".into();
+        job.live.lock().unwrap().msg = "Joining parts...".into();
         self.place(id, job, &part, &o)
     }
 
@@ -619,7 +633,7 @@ impl Engine {
             return End::Stopped;
         }
         if let Err(e) = fs::create_dir_all(&dir) {
-            return End::Error(format!("Can't create the folder: {e}"));
+            return End::Error(format!("PDM cannot make the folder. {e}"));
         }
         let mut name = name;
         if o.duplicate != 1 {
@@ -631,7 +645,7 @@ impl Engine {
                 if o.duplicate != 1 {
                     let _ = fs::remove_file(&dst); // only the name held above
                 }
-                return End::Error(format!("Can't save the file: {e}"));
+                return End::Error(format!("PDM cannot save the file. {e}"));
             }
             let _ = fs::remove_file(part);
         }
@@ -649,12 +663,19 @@ impl Engine {
         End::Done
     }
 
+    /// A video list: the helper joins what can't simply be put one after the other.
+    fn run_list(&self, id: u64, job: &Arc<Job>, o: &Options, item: &Item) -> End {
+        if !crate::video::helper() {
+            return End::Error(net::NetErr::Helper.text());
+        }
+        self.run_video(id, job, o, &crate::video::whole(&item.url, &item.referer))
+    }
     fn run_video(&self, id: u64, job: &Arc<Job>, o: &Options, p: &crate::video::Pick) -> End {
         {
             let mut l = job.live.lock().unwrap();
             l.resumable = true;
-            l.msg = "Asking the site...".into();
-            l.conns = vec![Conn { got: 0, info: "Receiving data...".into(), on: true }];
+            l.msg = "Reading the page...".into();
+            l.conns = vec![Conn { got: 0, info: "Receiving...".into(), on: true }];
         }
         if let Some(i) = self.state().item(id) {
             i.resumable = true;
@@ -675,7 +696,7 @@ impl Engine {
                 }
             }
             let mut l = job.live.lock().unwrap();
-            l.msg = "Receiving data...".into();
+            l.msg = "Receiving...".into();
             l.size = whole;
             l.segs = vec![Seg { start: 0, pos: all, end: whole.unwrap_or(u64::MAX), busy: true }];
             l.conns[0].got = all;
@@ -706,10 +727,11 @@ impl Engine {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn run_hls(&self, id: u64, job: &Arc<Job>, o: &Options, client: &reqwest::blocking::Client, req: &net::Req, part: &Path, from: usize, done: u64) -> End {
+    fn run_hls(&self, job: &Arc<Job>, o: &Options, client: &reqwest::blocking::Client, req: &net::Req, part: &Path, item: &Item) -> End {
+        let (id, from, done) = (item.id, item.hls_index, item.done);
         let (parts, mp4) = match net::hls_parts(client, req) {
             Ok(p) => p,
+            Err(net::NetErr::Helper) => return self.run_list(id, job, o, item),
             Err(e) => return End::Error(e.text()),
         };
         // continue only when the saved part really is as long as recorded
@@ -717,10 +739,10 @@ impl Engine {
         let (mut at, mut done) = if from > 0 && from <= parts.len() && have >= done { (from, done) } else { (0, 0) };
         let mut f = match OpenOptions::new().create(true).truncate(false).write(true).open(part) {
             Ok(f) => f,
-            Err(e) => return End::Error(format!("Can't write the temporary file: {e}")),
+            Err(e) => return End::Error(format!("PDM cannot write the temporary file. {e}")),
         };
         if f.set_len(done).is_err() || f.seek(SeekFrom::Start(done)).is_err() {
-            return End::Error("Can't write the temporary file".into());
+            return End::Error("PDM cannot write the temporary file.".into());
         }
         if let Some(i) = self.state().item(id) {
             let stem = i.name.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(i.name.clone());
@@ -736,9 +758,9 @@ impl Engine {
                 let mut l = job.live.lock().unwrap();
                 l.resumable = true;
                 l.hls = Some((at, parts.len()));
-                l.msg = format!("Receiving piece {} of {}", at + 1, parts.len());
+                l.msg = format!("Part {} of {}", at + 1, parts.len());
                 l.segs = vec![Seg { start: 0, pos: done, end: u64::MAX, busy: true }];
-                l.conns = batch.iter().map(|_| Conn { got: 0, info: "Receiving data...".into(), on: true }).collect();
+                l.conns = batch.iter().map(|_| Conn { got: 0, info: "Receiving...".into(), on: true }).collect();
             }
             let res: Vec<Result<Vec<u8>, String>> = std::thread::scope(|sc| {
                 let hs: Vec<_> = batch
@@ -768,7 +790,7 @@ impl Engine {
                         })
                     })
                     .collect();
-                hs.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("Download error".into()))).collect()
+                hs.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("The download failed.".into()))).collect()
             });
             for r in res {
                 let v = match r {
@@ -780,7 +802,7 @@ impl Engine {
                     return End::Stopped;
                 }
                 if let Err(e) = f.write_all(&v) {
-                    return End::Error(format!("Can't write to the disk: {e}"));
+                    return End::Error(format!("PDM cannot write to the disk. {e}"));
                 }
                 done += v.len() as u64;
                 at += 1;
@@ -991,7 +1013,7 @@ impl Engine {
             if q.shutdown {
                 self.save();
                 platform::shutdown();
-                self.push(Ev::Note("The queue is finished. The computer turns off in one minute. Help > Cancel turning off stops it.".into()));
+                self.push(Ev::Note("The queue is done. The computer shuts down in one minute. To stop this, select Help, Cancel shutdown.".into()));
             }
             if q.exit {
                 self.exit();
@@ -1073,7 +1095,7 @@ impl Shared {
             Some(o) => o,
             None => net::open(&self.client, &self.req, pos, (end != u64::MAX).then_some(end), &self.check)?,
         };
-        let io = |e: std::io::Error| net::NetErr::Fatal(format!("Can't write to the disk: {e}"));
+        let io = |e: std::io::Error| net::NetErr::Fatal(format!("PDM cannot write to the disk. {e}"));
         let mut f = OpenOptions::new().write(true).open(&self.part).map_err(io)?;
         f.seek(SeekFrom::Start(pos)).map_err(io)?;
         let mut buf = vec![0u8; 65536];
@@ -1086,7 +1108,7 @@ impl Shared {
             let n = match op.body.read(&mut buf[..want]) {
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(net::NetErr::Retry(format!("The connection was lost: {e}"))),
+                Err(e) => return Err(net::NetErr::Retry(format!("The connection stopped. {e}"))),
             };
             {
                 let mut l = self.job.live.lock().unwrap();
@@ -1100,7 +1122,7 @@ impl Shared {
                         s.end = s.pos;
                         return Ok(());
                     }
-                    return if s.pos >= s.end { Ok(()) } else { Err(net::NetErr::Retry("The connection closed early".into())) };
+                    return if s.pos >= s.end { Ok(()) } else { Err(net::NetErr::Retry("The connection stopped too early.".into())) };
                 }
                 let k = (n as u64).min(s.end - s.pos);
                 f.write_all(&buf[..k as usize]).map_err(io)?;
@@ -1123,7 +1145,7 @@ impl Shared {
     }
 }
 
-const RECEIVING: &str = "Receiving data...";
+const RECEIVING: &str = "Receiving...";
 const MIN_SPLIT: u64 = 512 * 1024;
 /// Takes a waiting piece, or the second half of the biggest piece being fetched.
 fn claim(segs: &mut Vec<Seg>) -> Option<usize> {

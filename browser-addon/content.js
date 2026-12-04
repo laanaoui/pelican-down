@@ -16,23 +16,23 @@
   const HOST = ":host { all: initial !important; position: fixed !important; z-index: 2147483647 !important; ";
   // the colours, corners and icons of the program's own windows
   const CSS = `
-.ui { --bg: #fff; --ink: #1c2128; --soft: #5b6672; --line: #d5dae0; --hover: #eef1f4; --sel: #dbeef3; --accent: #0d7490; --link: #0d7490; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; text-align: left; -webkit-font-smoothing: antialiased; position: relative; width: max-content; max-width: calc(100vw - 8px); animation: in .12s ease-out }
-.ui.dark { --bg: #22262b; --ink: #e6e9ed; --soft: #a3adb8; --line: #3a4047; --hover: #30353c; --sel: #184654; --link: #5cc3dc }
+.ui { --bg: #faf9f7; --ink: #111113; --soft: #5c5c58; --line: #cecdcb; --hover: #e9e8e4; --sel: #dde5f0; --accent: #1659c4; --on: #fff; --link: #1659c4; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; text-align: left; -webkit-font-smoothing: antialiased; position: relative; width: max-content; max-width: calc(100vw - 8px); animation: in .12s ease-out }
+.ui.dark { --bg: #242422; --ink: #ececea; --soft: #a6a6a1; --line: #3d3d3a; --hover: #2d2d2a; --sel: #22304a; --accent: #6c9cf5; --on: #10131a; --link: #6c9cf5 }
 .bar, .menu, .toast { box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 4px 14px #00000026 }
-.bar { display: flex; align-items: center; gap: 1px; height: 32px; padding: 2px; border-radius: 8px }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; border-radius: 5px; color: inherit; transition: background-color .08s }
+.bar { display: flex; align-items: center; gap: 1px; height: 32px; padding: 2px; border-radius: 10px }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; border-radius: 7px; color: inherit; transition: background-color .08s }
 button:hover, button[aria-expanded=true] { background: var(--hover) }
 button:active { background: var(--sel) }
 button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
 svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
 .go { height: 26px; gap: 8px; padding: 0 9px 0 3px; font-weight: 600; white-space: nowrap }
-.tile { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--accent); color: #fff }
+.tile { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: var(--on) }
 .tile svg { width: 14px; height: 14px; stroke-width: 1.8 }
 .small { width: 26px; height: 26px; justify-content: center; color: var(--soft) }
 .small:hover { color: var(--ink) }
 .mini .go span:not(.tile), .mini .help { display: none }
 .mini .go { padding: 0 3px }
-.menu { position: absolute; top: calc(100% + 4px); width: min(340px, calc(100vw - 16px)); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; animation: in .1s ease-out }
+.menu { position: absolute; top: calc(100% + 4px); width: min(340px, calc(100vw - 16px)); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; animation: in .1s ease-out }
 .menu.up { top: auto; bottom: calc(100% + 4px) }
 .head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line) }
 .head b, .name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -42,7 +42,6 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
 .list .q { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px }
 .list .q b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .tag { flex: none; padding: 0 5px; border-radius: 4px; background: var(--sel); color: var(--link); font: 600 10px/16px "Segoe UI", system-ui, sans-serif }
-.dark .tag { color: #bfe6f0 }
 .kind { width: 40px; color: var(--soft) }
 .size { width: 68px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap }
 .list svg { color: var(--soft) }
@@ -53,7 +52,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
 .say { margin: 0; padding: 12px 14px; line-height: 1.45 }
 .load { height: 3px; overflow: hidden; background: var(--hover) }
 .load::after { content: ""; display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: go 1.1s ease-in-out infinite }
-.toast { position: fixed; right: 16px; top: 16px; max-width: min(340px, calc(100vw - 32px)); padding: 10px 14px 10px 12px; border-radius: 8px; border-left: 3px solid var(--accent); line-height: 1.45 }
+.toast { position: fixed; right: 16px; top: 16px; max-width: min(340px, calc(100vw - 32px)); padding: 10px 14px 10px 12px; border-radius: 12px; line-height: 1.45 }
 @keyframes in { from { opacity: 0; transform: translateY(-3px) } }
 @keyframes go { from { transform: translateX(-100%) } to { transform: translateX(290%) } }
 @media (pointer: coarse) {
@@ -73,7 +72,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   const dark = () => theme ?? matchMedia("(prefers-color-scheme: dark)").matches;
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
   const ICONS = {
-    get: "M8 2.5v7M5 7l3 3 3-3M2.5 10.5v3h11v-3",
+    get: "M8 2v7.5M4.2 2v5M11.8 2v5M2.5 13.5h11",
     help: "M6 6.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.4M8 11.7v.1M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8",
     close: "M4 4l8 8M12 4l-8 8",
     text: "M3 4.5h10M3 8h10M3 11.5h6",
@@ -145,7 +144,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     go.setAttribute("aria-haspopup", "menu");
     go.setAttribute("aria-expanded", "false");
     ui = el("div", dark() ? "ui dark" : "ui", el("div", "bar", go,
-      button("small help", "About this bar", () => { toggle(true, false, false); say("Pick a version to hand it to Parallel Download Manager. The bar can be turned off there, in Options, General."); }, icon("help")),
+      button("small help", "Help", () => { toggle(true, false, false); say("Select a version to download it. To hide this bar, open PDM, Settings, General."); }, icon("help")),
       button("small", "Close", () => { closed.set(video, key(video)); hide(); }, icon("close"))));
     ui.addEventListener("keydown", keys);
     root.append(ui);
@@ -159,7 +158,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     round++;
     if (go) go.setAttribute("aria-expanded", String(on));
     if (!on) drop();
-    else if (ask) { if (!menu) say("Looking for the versions of this video...", true); fill(); }
+    else if (ask) { if (!menu) say("Reading versions...", true); fill(); }
   }
   function keys(e) {
     const mine = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Escape", "Tab"].includes(e.key);
@@ -217,14 +216,14 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   }  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
   const mb = n => !n ? "" : n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 10485760 ? Math.round(n / 1048576) + " MB" : (n / 1048576).toFixed(1) + " MB";
   const sharp = h => h >= 4320 ? "8K" : h >= 2160 ? "4K" : h >= 1440 ? "2K" : h >= 720 ? "HD" : "";
-  const LOST = "Parallel Download Manager didn't answer.";
+  const LOST = "PDM did not answer.";
   async function fill() {
     const v = video, mine = round;
     const gone = () => !root || v !== video || !open || mine !== round;
     const info = await panel(true);
     if (gone()) return;
-    if (!info) return say("The add-on was updated. Reload this page; if that does not help, press the round arrow on the add-on's card at chrome://extensions.");
-    if (!info.app) return say("Parallel Download Manager couldn't be started. Start it and try again.");
+    if (!info) return say("The add-on is new. Reload this page. If you see this again, press the round arrow on its card at chrome://extensions.");
+    if (!info.app) return say("PDM did not start. Start PDM. Then try again.");
     const list = info.media.slice();
     const src = v.currentSrc;
     for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || (sound(v) ? "MP3" : "MP4"), h: 0, size: 0 });
@@ -235,7 +234,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
       let r, t = 0, miss = 0;
       do {
         if (t) {
-          say(r.getting !== undefined ? "Setting up the video helper, once only. " + r.getting : "Looking for the versions of this video...", true);
+          say(r.getting !== undefined ? "Installing the video helper. " + r.getting : "Reading versions...", true);
           if (r.getting !== undefined) t = 1;
           await new Promise(f => setTimeout(f, 700));
           if (gone()) return;
@@ -246,8 +245,8 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
         if (gone() || page !== location.href) return;
       } while (r && r.wait && ++t < 140);
       if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);
-      else if (!list.length) return say(r && r.helper === false ? "This site sends picture and sound in split pieces. That needs the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, then Install now."
-        : r && r.error ? "No version can be downloaded here. " + r.error : "This site sends the video in protected or split pieces, so there is no single file to download.");
+      else if (!list.length) return say(r && r.helper === false ? "This site needs the video helper. Open PDM, Help, Browser add-on. Press Install now."
+        : r && r.error ? "No version found. " + r.error : "No file found. The video is protected or split.");
     }
     const title = clean(info.title || document.title);
     const send = async x => {

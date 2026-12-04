@@ -1,10 +1,10 @@
 //! Every window other than the main one.
 use crate::engine::{Engine, Incoming, Job};
 use crate::model::Options;
-use crate::ui::App;
+use crate::look::{self, button, card, foot, primary, quiet, strong, switch_row};
+use crate::ui::{App, COLS};
 use crate::{grabber, model::*, net, platform};
 use eframe::egui::{self, *};
-use egui_extras::{Column, TableBuilder};
 use std::path::PathBuf;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 
@@ -12,7 +12,7 @@ use std::sync::{atomic::Ordering, Arc, Mutex};
 mod more;
 #[path = "options_ui.rs"]
 mod options_ui;
-pub use more::refresh_addon;
+pub use more::{links_in, refresh_addon};
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
@@ -47,6 +47,8 @@ pub struct BatchD {
     auth: bool,
     user: String,
     pass: String,
+    /// The addresses made from what was typed, and what that was.
+    made: ((String, bool, String, String, usize), Vec<String>),
 }
 pub struct LinksD {
     rows: Vec<(String, bool)>,
@@ -63,10 +65,12 @@ pub struct ProgD {
     details: bool,
 }
 pub struct OptD {
-    o: Options,
     tab: usize,
     cat: usize,
     row: Option<usize>,
+    dial: Option<Vec<String>>,
+    /// The Windows proxy when this window opened.
+    sys: Option<Option<(String, u16)>>,
     sub: Option<options_ui::Sub>,
 }
 pub struct SchedD {
@@ -135,10 +139,10 @@ impl Kind {
         Kind::Add { url: u.into(), auth: false, user: String::new(), pass: String::new() }
     }
     pub fn batch() -> Kind {
-        Kind::Batch(BatchD { url: String::new(), letters: false, from: "0".into(), to: "100".into(), width: 2, auth: false, user: String::new(), pass: String::new() })
+        Kind::Batch(BatchD { url: String::new(), letters: false, from: "0".into(), to: "100".into(), width: 2, auth: false, user: String::new(), pass: String::new(), made: Default::default() })
     }
     pub fn links(l: Vec<String>) -> Kind {
-        Kind::Links(LinksD { rows: l.into_iter().map(|u| (u, true)).collect(), queue: String::new(), cat: "Automatic".into(), start: true, ext: String::new(), user: String::new(), pass: String::new() })
+        Kind::Links(LinksD { rows: l.into_iter().map(|u| (u, true)).collect(), queue: String::new(), cat: AUTO.into(), start: true, ext: String::new(), user: String::new(), pass: String::new() })
     }
     pub fn progress(id: u64) -> Kind {
         Kind::Progress(ProgD { id, tab: 0, details: true })
@@ -146,14 +150,15 @@ impl Kind {
     pub fn props(i: Item) -> Kind {
         Kind::Props(Box::new(i))
     }
-    pub fn options(o: Options) -> Kind {
-        Kind::Options(Box::new(OptD { o, tab: 0, cat: 0, row: None, sub: None }))
+    pub fn options() -> Kind {
+        Kind::Options(Box::new(OptD { tab: 0, cat: 0, row: None, dial: None, sys: None, sub: None }))
     }
     pub fn scheduler(qs: Vec<Queue>) -> Kind {
         Kind::Scheduler(SchedD { qs, sel: 0, tab: 0, newq: None, row: None, removed: vec![] })
     }
     pub fn grab(p: GrabProject, at: Option<usize>) -> Kind {
-        Kind::Grab(Box::new(GrabD { p, at, step: 0, crawl: None, queue: String::new(), auth: false, adv: false }))
+        let auth = !p.user.is_empty();
+        Kind::Grab(Box::new(GrabD { p, at, step: 0, crawl: None, queue: String::new(), auth, adv: false }))
     }
     pub fn zip(r: net::Req, o: Options, e: &Arc<Engine>) -> Kind {
         let s: Slot<Result<Vec<(String, u64)>, String>> = Default::default();
@@ -170,29 +175,38 @@ pub fn net_req(i: &Item, o: &Options) -> net::Req {
     net::Req::from_item(i, o)
 }
 
+/// The name of a field, at its left.
+fn lab(ui: &mut Ui, t: &str) {
+    let p = look::pal(ui);
+    let (r, _) = ui.allocate_exact_size(vec2(104.0, 26.0), Sense::hover());
+    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, t, TextStyle::Body.resolve(ui.style()), p.quiet);
+}
+fn edit(s: &mut String) -> TextEdit<'_> {
+    TextEdit::singleline(s).margin(Margin::symmetric(8, 5))
+}
 fn field(ui: &mut Ui, label: &str, s: &mut String) -> Response {
     ui.horizontal(|ui| {
-        ui.add_sized([110.0, 20.0], Label::new(label));
-        ui.add(TextEdit::singleline(s).desired_width(f32::INFINITY))
+        lab(ui, label);
+        ui.add(edit(s).desired_width(f32::INFINITY))
     })
     .inner
 }
 fn secret(ui: &mut Ui, label: &str, s: &mut String) {
     ui.horizontal(|ui| {
-        ui.add_sized([110.0, 20.0], Label::new(label));
-        ui.add(TextEdit::singleline(s).password(true).desired_width(f32::INFINITY));
+        lab(ui, label);
+        ui.add(edit(s).password(true).desired_width(f32::INFINITY));
     });
 }
 fn path_field(ui: &mut Ui, label: &str, p: &mut PathBuf) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
-        ui.add_sized([110.0, 20.0], Label::new(label));
+        lab(ui, label);
         let mut t = p.to_string_lossy().to_string();
-        if ui.add(TextEdit::singleline(&mut t).desired_width((ui.available_width() - 80.0).max(80.0))).changed() {
+        if ui.add(edit(&mut t).desired_width((ui.available_width() - 96.0).max(80.0))).changed() {
             *p = t.into();
             ch = true;
         }
-        if ui.button("Browse...").clicked() {
+        if button(ui, "Browse") {
             if let Some(d) = rfd::FileDialog::new().set_directory(&*p).pick_folder() {
                 *p = d;
                 ch = true;
@@ -203,9 +217,9 @@ fn path_field(ui: &mut Ui, label: &str, p: &mut PathBuf) -> bool {
 }
 fn file_field(ui: &mut Ui, label: &str, s: &mut String) {
     ui.horizontal(|ui| {
-        ui.add_sized([110.0, 20.0], Label::new(label));
-        ui.add(TextEdit::singleline(s).desired_width((ui.available_width() - 80.0).max(80.0)));
-        if ui.button("Browse...").clicked() {
+        lab(ui, label);
+        ui.add(edit(s).desired_width((ui.available_width() - 96.0).max(80.0)));
+        if button(ui, "Browse") {
             if let Some(d) = rfd::FileDialog::new().pick_file() {
                 *s = d.to_string_lossy().to_string();
             }
@@ -215,7 +229,7 @@ fn file_field(ui: &mut Ui, label: &str, s: &mut String) {
 fn combo(ui: &mut Ui, id: &str, label: &str, v: &mut String, all: &[String]) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
-        ui.add_sized([110.0, 20.0], Label::new(label));
+        lab(ui, label);
         ComboBox::from_id_salt(id).selected_text(v.as_str()).width(190.0).show_ui(ui, |ui| {
             for a in all {
                 ch |= ui.selectable_value(v, a.clone(), a).changed();
@@ -223,19 +237,11 @@ fn combo(ui: &mut Ui, id: &str, label: &str, v: &mut String, all: &[String]) -> 
         });
     });
     ch
-}
-fn tabs(ui: &mut Ui, cur: &mut usize, names: &[&str]) {
-    ui.horizontal_wrapped(|ui| {
-        for (k, n) in names.iter().enumerate() {
-            ui.selectable_value(cur, k, *n);
-        }
-    });
-    ui.separator();
-}
-fn none_or(q: &str) -> Option<String> {
+}fn none_or(q: &str) -> Option<String> {
     (!q.is_empty() && q != NO_QUEUE).then(|| q.to_string())
 }
 const NO_QUEUE: &str = "No queue";
+const AUTO: &str = "Automatic";
 
 impl App {
     pub fn begin_add(&mut self, url: String, inc: Option<Incoming>) {
@@ -292,7 +298,7 @@ impl App {
                 e.repaint();
             });
         }
-        let queue = self.e.state().queues[0].name.clone();
+        let queue = self.e.state().queues.first().map(|q| q.name.clone()).unwrap_or_default();
         let remember = self.opts.categories.iter().any(|c| c.name == i.category && c.remember);
         self.open(Kind::Info(Box::new(InfoD { item: i, probe, state: None, typed_name: typed, remember, later: false, queue, hangup: inc.hangup_after, front: inc.front })));
     }
@@ -300,6 +306,7 @@ impl App {
     /// Opens one window for a check picture.
     pub fn open_screen(&mut self, s: &str) {
         match s {
+            "simple" => self.opts.simple = true,
             "add" => self.open(Kind::add_url("https://example.com/files/photos.zip")),
             "info" => self.begin_info(Incoming { url: "https://example.com/files/photos.zip".into(), ..Default::default() }, "", ""),
             "progress" => self.open(Kind::progress(1)),
@@ -356,11 +363,16 @@ impl App {
                     ctx.send_viewport_cmd_to(vid, ViewportCommand::Focus);
                 }
                 ctx.show_viewport_immediate(vid, b, |ctx, _| {
-                    let mut frame = Frame::central_panel(&ctx.style());
-                    if matches!(kind, Kind::Options(_) | Kind::Scheduler(_)) {
-                        frame.inner_margin = Margin::ZERO;
-                    }
+                    // these two fill their window and scroll by themselves
+                    let whole = matches!(kind, Kind::Options(_) | Kind::Scheduler(_));
+                    let frame = Frame::central_panel(&ctx.style()).inner_margin(if whole { Margin::ZERO } else { Margin::symmetric(16, 14) });
                     CentralPanel::default().frame(frame).show(ctx, |ui| {
+                        if whole {
+                            if !self.body(ui, kind) {
+                                open = false;
+                            }
+                            return;
+                        }
                         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                             if !self.body(ui, kind) {
                                 open = false;
@@ -392,65 +404,62 @@ impl App {
     }
     fn frame_of(&self, k: &Kind) -> (String, Vec2) {
         let name = |id: u64| self.e.state().get(id).map(|i| (i.name.clone(), i.percent())).unwrap_or_default();
-        match k {
-            Kind::Add { .. } => ("Enter new address to download".into(), vec2(562.0, 95.0)),
-            Kind::Info(_) => ("Download File Info".into(), vec2(560.0, 290.0)),
-            Kind::Dup(..) => ("This address is already in the list".into(), vec2(440.0, 130.0)),
-            Kind::Batch(_) => ("Batch download".into(), vec2(476.0, 388.0)),
-            Kind::Links(_) => ("Batch download".into(), vec2(640.0, 480.0)),
+        let (t, w, h) = match k {
+            Kind::Add { .. } => ("Add download", 560.0, 160.0),
+            Kind::Info(_) => ("Add download", 580.0, 340.0),
+            Kind::Dup(..) => ("Address in the list", 440.0, 110.0),
+            Kind::Batch(_) => ("Add batch", 520.0, 440.0),
+            Kind::Links(_) => ("Add batch", 640.0, 500.0),
             Kind::Progress(p) => {
                 let (n, f) = name(p.id);
-                (format!("{}{n}", f.map(|f| format!("{:.0}% ", f * 100.0)).unwrap_or_default()), vec2(540.0, 500.0))
+                return (format!("{}{n}", f.map(|f| format!("{:.0}% ", f * 100.0)).unwrap_or_default()), vec2(540.0, 560.0));
             }
-            Kind::Complete(_) => ("Download complete".into(), vec2(500.0, 210.0)),
-            Kind::Props(_) => ("File properties".into(), vec2(540.0, 470.0)),
-            Kind::Options(_) => ("Configuration".into(), vec2(432.0, 502.0)),
-            Kind::Scheduler(_) => ("Scheduler".into(), vec2(653.0, 461.0)),
-            Kind::Grab(_) => (self.grab_title(k), vec2(612.0, 360.0)),
-            Kind::Zip(_) => ("ZIP contents".into(), vec2(460.0, 380.0)),
-            Kind::Columns => ("Customize URL List".into(), vec2(260.0, 270.0)),
-            Kind::Find => ("Find".into(), vec2(380.0, 110.0)),
-            Kind::Speed(_) => ("Speed limiter".into(), vec2(360.0, 110.0)),
-            Kind::Delete(..) => ("Confirm deletion".into(), vec2(420.0, 130.0)),
-            Kind::Note(_) => ("Message".into(), vec2(420.0, 120.0)),
-            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 430.0)),
-            Kind::About => ("About".into(), vec2(400.0, 170.0)),
-        }
+            Kind::Complete(_) => ("Download done", 480.0, 210.0),
+            Kind::Props(_) => ("Properties", 540.0, 520.0),
+            Kind::Options(_) => ("Settings", 700.0, 540.0),
+            Kind::Scheduler(_) => ("Schedule", 700.0, 540.0),
+            Kind::Grab(_) => ("Get site files", 620.0, 440.0),
+            Kind::Zip(_) => ("ZIP contents", 460.0, 380.0),
+            Kind::Columns => ("Columns", 280.0, 350.0),
+            Kind::Find => ("Find", 400.0, 110.0),
+            Kind::Speed(_) => ("Speed limit", 340.0, 120.0),
+            Kind::Delete(..) => ("Delete", 420.0, 140.0),
+            Kind::Note(_) => ("PDM", 420.0, 150.0),
+            Kind::Addon => ("Browser add-on", 580.0, 480.0),
+            Kind::About => ("About", 380.0, 150.0),
+        };
+        (t.into(), vec2(w, h))
     }
-
     /// Draws one window's contents; false closes it.
     fn body(&mut self, ui: &mut Ui, k: &mut Kind) -> bool {
         match k {
             Kind::Add { url, auth, user, pass } => self.add_box(ui, url, auth, user, pass),
             Kind::Columns => {
-                ui.label("Columns to show");
-                let names = ["File Name", "Q", "Size", "Status", "Time left", "Transfer rate", "Last Try", "Description"];
                 let mut ch = false;
-                for k in 0..8 {
-                    ui.add_enabled_ui(k > 0, |ui| ch |= ui.checkbox(&mut self.opts.cols[k], names[k]).changed());
-                }
+                card(ui, |ui| {
+                    for (k, n) in COLS.iter().enumerate() {
+                        let n = if k == 1 { "Queue" } else { n };
+                        ui.add_enabled_ui(k > 0, |ui| ch |= switch_row(ui, &mut self.opts.cols[k], n));
+                    }
+                });
                 if ch {
                     self.save_opts();
                 }
-                !ui.button("Close").clicked()
+                foot(ui, |ui| !primary(ui, true, "Close"))
             }
             Kind::Info(d) => self.info(ui, d),
             Kind::Dup(id, inc) => {
-                ui.label("You already have this download. What should happen?");
+                ui.label("This address is in the list.");
                 let mut keep = true;
-                ui.horizontal(|ui| {
-                    if ui.button("Add it again").clicked() {
-                        self.begin_info((**inc).clone(), "", "");
-                        keep = false;
-                    }
-                    if ui.button("Resume or open the existing one").clicked() {
-                        let done = self.e.state().get(*id).map(|i| i.status == Status::Complete).unwrap_or(false);
+                foot(ui, |ui| {
+                    let done = self.e.state().get(*id).is_some_and(|i| i.status == Status::Complete);
+                    if primary(ui, true, if done { "Show file" } else { "Continue" }) {
                         if done {
                             self.open(Kind::Complete(*id));
                         } else {
                             // a fresh sign-in from the browser helps an old link continue
-                            if let Some(i) = self.e.state().item(*id) {
-                                if !inc.cookies.is_empty() {
+                            if !inc.cookies.is_empty() {
+                                if let Some(i) = self.e.state().item(*id) {
                                     i.cookies = Secret(inc.cookies.clone());
                                 }
                             }
@@ -458,7 +467,11 @@ impl App {
                         }
                         keep = false;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if button(ui, "Add again") {
+                        self.begin_info((**inc).clone(), "", "");
+                        keep = false;
+                    }
+                    if button(ui, "Cancel") {
                         keep = false;
                     }
                 });
@@ -470,33 +483,38 @@ impl App {
             Kind::Complete(id) => {
                 let Some(i) = self.e.state().get(*id).cloned() else { return false };
                 let mut keep = true;
-                ui.heading("Download complete");
-                ui.label(format!("Downloaded {}", i.size.map(fmt_size).unwrap_or_default()));
-                field(ui, "Address", &mut i.url.clone());
-                field(ui, "The file saved as", &mut i.path().to_string_lossy().to_string());
-                ui.horizontal(|ui| {
-                    if ui.button("Open").clicked() {
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        crate::chrome::tile(ui, &i.category, 36.0);
+                        ui.vertical(|ui| {
+                            ui.add(Label::new(strong(&i.name, 13.5)).truncate()).on_hover_text(&i.url);
+                            quiet(ui, i.size.map(fmt_size).unwrap_or_default());
+                        });
+                    });
+                    ui.add(Label::new(i.dir.to_string_lossy()).truncate());
+                });
+                let mut show = self.opts.show_complete;
+                if switch_row(ui, &mut show, "Show this window") {
+                    self.opts.show_complete = show;
+                    self.save_opts();
+                }
+                foot(ui, |ui| {
+                    if primary(ui, true, "Open") {
                         platform::open(&i.path());
                         keep = false;
                     }
-                    if ui.button("Open with...").clicked() {
+                    if button(ui, "Open with") {
                         platform::open_with(&i.path());
                         keep = false;
                     }
-                    if ui.button("Open folder").clicked() {
+                    if button(ui, "Open folder") {
                         platform::reveal(&i.path());
                         keep = false;
                     }
-                    if ui.button("Close").clicked() {
+                    if button(ui, "Close") {
                         keep = false;
                     }
                 });
-                let mut dont = !self.opts.show_complete;
-                if ui.checkbox(&mut dont, "Don't show this dialog again").changed() {
-                    let mut o = self.opts.clone();
-                    o.show_complete = !dont;
-                    self.set_opts(o);
-                }
                 keep
             }
             Kind::Props(i) => self.props(ui, i),
@@ -506,48 +524,43 @@ impl App {
             Kind::Zip(s) => {
                 match &*s.lock().unwrap() {
                     None => {
-                        ui.label("Reading the list from the server...");
+                        ui.label("Reading...");
                     }
                     Some(Err(e)) => {
                         ui.label(e);
                     }
                     Some(Ok(v)) => {
                         ui.label(format!("{} files", v.len()));
-                        for (n, z) in v.iter().take(3000) {
-                            ui.horizontal(|ui| {
-                                ui.label(n);
-                                ui.weak(fmt_size(*z));
-                            });
-                        }
+                        let mut none = None;
+                        look::table(ui, "zip", 290.0, &[("Name", 4.0), ("Size", 1.0)], v.len(), &mut none, |k, c| if c == 0 { v[k].0.clone() } else { fmt_size(v[k].1) });
                     }
                 }
                 true
             }
             Kind::Find => {
-                let mut f = self.find.clone();
-                let r = field(ui, "Find", &mut f);
-                self.find = f;
-                if ui.button("Find next").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) {
-                    self.find_next();
-                }
-                true
+                let r = field(ui, "Text", &mut self.find);
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                foot(ui, |ui| {
+                    if primary(ui, !self.find.is_empty(), "Find next") || enter {
+                        self.find_next();
+                    }
+                    !button(ui, "Close")
+                })
             }
             Kind::Speed(kb) => {
-                let mut keep = true;
-                ui.horizontal(|ui| {
-                    ui.label("Maximum download speed");
+                look::row(ui, "Maximum", 140.0, |ui| {
+                    quiet(ui, "KB/s");
                     ui.add(DragValue::new(kb).range(1..=10_000_000));
-                    ui.label("KB/sec");
                 });
-                ui.horizontal(|ui| {
-                    if ui.button("OK").clicked() {
-                        let mut o = self.opts.clone();
-                        o.speed_kb = *kb;
-                        o.speed_on = true;
-                        self.set_opts(o);
+                let mut keep = true;
+                foot(ui, |ui| {
+                    if primary(ui, true, "Use limit") {
+                        self.opts.speed_kb = *kb;
+                        self.opts.speed_on = true;
+                        self.save_opts();
                         keep = false;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if button(ui, "Cancel") {
                         keep = false;
                     }
                 });
@@ -555,10 +568,10 @@ impl App {
             }
             Kind::Delete(ids, files) => {
                 let mut keep = true;
-                ui.label(format!("Remove {} download(s) from the list?", ids.len()));
-                ui.checkbox(files, "Also delete completed files from the disk");
-                ui.horizontal(|ui| {
-                    if ui.button("Yes").clicked() {
+                ui.label(if ids.len() == 1 { "Delete this download from the list?".into() } else { format!("Delete {} downloads from the list?", ids.len()) });
+                switch_row(ui, files, "Delete the files too");
+                foot(ui, |ui| {
+                    if primary(ui, true, "Delete") {
                         for id in ids.iter() {
                             self.e.remove(*id, *files);
                             self.sel.remove(id);
@@ -566,7 +579,7 @@ impl App {
                         self.e.save();
                         keep = false;
                     }
-                    if ui.button("No").clicked() {
+                    if button(ui, "Cancel") {
                         keep = false;
                     }
                 });
@@ -574,100 +587,100 @@ impl App {
             }
             Kind::Note(s) => {
                 ui.label(s.as_str());
-                !ui.button("OK").clicked()
+                foot(ui, |ui| !primary(ui, true, "OK"))
             }
-            Kind::Addon => {
-                let dir = platform::data_dir().join("browser-addon");
-                let want = crate::server::addon_version();
-                let seen = crate::server::SEEN.lock().unwrap().clone();
-                let (mark, text) = match &seen {
-                    Some((b, v)) if *v == want => ("Finished", format!("Connected: {b}, add-on {v}")),
-                    Some((b, v)) => ("Limits", format!("{b} uses add-on {v}; {want} is ready. Press the round arrow on its card.")),
-                    None => ("Unfinished", "No browser has connected yet.".to_string()),
-                };
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                    crate::chrome::glyph(ui.painter(), r, mark, ui.visuals().text_color());
-                    ui.strong(text);
-                });
-                let rival = crate::server::RIVAL.lock().unwrap().clone();
-                if !rival.is_empty() {
-                    ui.colored_label(ui.visuals().warn_fg_color, format!("{rival} is also switched on in that browser and may take the same downloads. Switch one of the two off."));
-                }
-                ui.add_space(4.0);
-                let make = |go: &dyn Fn()| more::write_addon(&dir).map(|_| go());
-                let mut res = Ok(());
-                ui.horizontal(|ui| {
-                    ui.label("1. Open the extensions page:");
-                    if ui.button("Chrome").clicked() {
-                        platform::extensions_page("chrome");
-                    }
-                    if ui.button("Edge").clicked() {
-                        platform::extensions_page("msedge");
-                    }
-                });
-                ui.label("2. There, switch on Developer mode and leave it on. If an older copy of this add-on is listed, remove it.");
-                ui.horizontal(|ui| {
-                    ui.label("3. Press Load unpacked and paste this folder:");
-                    if ui.button("Copy folder").clicked() {
-                        res = make(&|| {
-                            let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(dir.to_string_lossy()));
-                        });
-                    }
-                    if ui.button("Show").clicked() {
-                        res = make(&|| platform::open(&dir));
-                    }
-                });
-                ui.label("4. Reload the page you want to download from. This window then says Connected.");
-                ui.weak("The add-on starts this program when it is closed. Another download manager's add-on can take the same files; switch it off while using this one.");
-                ui.separator();
-                let (doing, wrong) = crate::helper::note();
-                let helper = if !doing.is_empty() {
-                    doing
-                } else if crate::helper::complete() {
-                    "Ready. The bar lists every quality of split videos, such as YouTube's.".into()
-                } else if !wrong.is_empty() {
-                    format!("Couldn't be installed. {wrong}")
-                } else {
-                    "Not installed yet. YouTube and similar sites need it.".into()
-                };
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong("Video helper:");
-                    ui.label(helper);
-                    if !crate::helper::complete() && !crate::helper::busy() && ui.button("Install now").clicked() {
-                        if !self.opts.helper_auto {
-                            let mut o = self.opts.clone();
-                            o.helper_auto = true;
-                            self.set_opts(o);
-                        }
-                        crate::helper::install(&self.e);
-                    }
-                    if ui.button("About yt-dlp").clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/yt-dlp/yt-dlp"));
-                    }
-                });
-                let mut auto = self.opts.helper_auto;
-                if ui.checkbox(&mut auto, "Install and update the video helper (yt-dlp, ffmpeg, Deno) by itself").changed() {
-                    let mut o = self.opts.clone();
-                    o.helper_auto = auto;
-                    self.set_opts(o);
-                }
-                ui.weak("Only save videos you are allowed to.");
-                if let Err(e) = res {
-                    self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
-                }
-                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-                ui.add_space(6.0);
-                !ui.button("Close").clicked()
-            }            Kind::About => {
-                ui.heading(platform::TITLE);
-                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-                ui.label("An independent download manager. Not connected to any other product.");
-                !ui.button("OK").clicked()
+            Kind::Addon => self.addon(ui),
+            Kind::About => {
+                ui.label(strong(platform::TITLE, 15.0));
+                quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
+                quiet(ui, "PDM is an independent program.");
+                foot(ui, |ui| !primary(ui, true, "OK"))
             }
         }
     }
-
+    fn addon(&mut self, ui: &mut Ui) -> bool {
+        let p = look::pal(ui);
+        let dir = platform::data_dir().join("browser-addon");
+        let want = crate::server::addon_version();
+        let seen = crate::server::SEEN.lock().unwrap().clone();
+        let (mark, ink, text) = match &seen {
+            Some((b, v)) if *v == want => ("Done", p.good, format!("Connected: {b}, add-on {v}")),
+            Some((b, v)) => ("Again", p.warn, format!("{b} uses add-on {v}. Press the round arrow on its card to get {want}.")),
+            None => ("Wait", p.quiet, "No browser is connected.".to_string()),
+        };
+        let mut res = Ok(());
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                look::glyph(ui.painter(), r.center(), mark, ink);
+                ui.add(Label::new(strong(text, 13.0)).wrap());
+            });
+            let rival = crate::server::RIVAL.lock().unwrap().clone();
+            if !rival.is_empty() {
+                ui.add(Label::new(RichText::new(format!("{rival} is on in that browser. It can take the same downloads. Set one of the two to off.")).color(p.warn)).wrap());
+            }
+            let make = |go: &dyn Fn()| more::write_addon(&dir).map(|_| go());
+            ui.horizontal(|ui| {
+                ui.label("1. Open the extensions page.");
+                if button(ui, "Chrome") {
+                    platform::extensions_page("chrome");
+                }
+                if button(ui, "Edge") {
+                    platform::extensions_page("msedge");
+                }
+            });
+            ui.label("2. Set Developer mode to on. Remove an old copy of this add-on.");
+            ui.horizontal(|ui| {
+                ui.label("3. Press Load unpacked. Paste this folder.");
+                if button(ui, "Copy folder") {
+                    res = make(&|| {
+                        let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(dir.to_string_lossy()));
+                    });
+                }
+                if button(ui, "Show") {
+                    res = make(&|| platform::open(&dir));
+                }
+            });
+            ui.label("4. Reload your web page.");
+            quiet(ui, "The add-on starts PDM when PDM is closed.");
+        });
+        let (doing, wrong) = crate::helper::note();
+        let ready = crate::helper::complete();
+        card(ui, |ui| {
+            look::caption(ui, "Video helper");
+            let state = if !doing.is_empty() {
+                doing
+            } else if ready {
+                "Ready. The download bar shows each quality.".into()
+            } else if !wrong.is_empty() {
+                format!("Not installed. {wrong}")
+            } else {
+                "Not installed. YouTube and similar sites need it.".into()
+            };
+            ui.add(Label::new(state).wrap());
+            if switch_row(ui, &mut self.opts.helper_auto, "Install and update automatically (yt-dlp, ffmpeg, Deno)") {
+                self.save_opts();
+            }
+            ui.horizontal(|ui| {
+                if !ready && !crate::helper::busy() && button(ui, "Install now") {
+                    if !self.opts.helper_auto {
+                        self.opts.helper_auto = true;
+                        self.save_opts();
+                    }
+                    crate::helper::install(&self.e);
+                }
+                if button(ui, "About yt-dlp") {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/yt-dlp/yt-dlp"));
+                }
+            });
+            quiet(ui, "Save only the videos that you have permission to save.");
+        });
+        if let Err(e) = res {
+            self.open(Kind::Note(format!("PDM cannot make the folder. {e}")));
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+        foot(ui, |ui| !primary(ui, true, "Close"))
+    }
     fn cat_names(&self) -> Vec<String> {
         self.opts.categories.iter().map(|c| c.name.clone()).collect()
     }
@@ -686,59 +699,60 @@ impl App {
             }
             d.state = Some(p);
         }
-        field(ui, "URL", &mut d.item.url.clone());
-        if combo(ui, "cat", "Category", &mut d.item.category, &self.cat_names()) {
-            d.item.dir = self.opts.dir_for(&d.item.category);
-        }
-        if field(ui, "File name", &mut d.item.name).changed() {
-            d.typed_name = true;
-        }
-        if path_field(ui, "Save in", &mut d.item.dir) {
-            d.typed_name = true;
-        }
-        ui.horizontal(|ui| {
-            ui.add_space(116.0);
-            ui.checkbox(&mut d.remember, format!("Remember this folder for \"{}\"", d.item.category));
-        });
-        field(ui, "Description", &mut d.item.desc);
-        ui.horizontal(|ui| {
-            ui.add_sized([110.0, 20.0], Label::new("File size"));
-            match &d.state {
-                None => ui.label("Asking the server..."),
-                Some(Ok(p)) => ui.label(format!("{}{}", p.size.map(fmt_size).unwrap_or("Unknown".into()), if p.resumable { "" } else { "  (can't be resumed)" })),
-                Some(Err(e)) => ui.colored_label(Color32::from_rgb(180, 50, 40), e),
-            };
+        let pal = look::pal(ui);
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                lab(ui, "Address");
+                ui.add(Label::new(&d.item.url).truncate()).on_hover_text(&d.item.url);
+            });
+            if field(ui, "Name", &mut d.item.name).changed() {
+                d.typed_name = true;
+            }
+            if combo(ui, "cat", "Type", &mut d.item.category, &self.cat_names()) {
+                d.item.dir = self.opts.dir_for(&d.item.category);
+            }
+            if path_field(ui, "Folder", &mut d.item.dir) {
+                d.typed_name = true;
+            }
+            switch_row(ui, &mut d.remember, &format!("Use this folder for {}", d.item.category));
+            field(ui, "Note", &mut d.item.desc);
+            ui.horizontal(|ui| {
+                lab(ui, "Size");
+                match &d.state {
+                    None => quiet(ui, "Reading..."),
+                    Some(Ok(p)) => ui.label(format!("{}{}", p.size.map(fmt_size).unwrap_or("Unknown".into()), if p.resumable { "" } else { ". You cannot stop and continue this download." })),
+                    Some(Err(e)) => ui.add(Label::new(RichText::new(e).color(pal.bad)).wrap()),
+                };
+            });
         });
         let mut keep = true;
         let mut go = None;
         if d.later {
-            ui.separator();
-            combo(ui, "q", "Add to queue", &mut d.queue, &self.queue_names());
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
+            combo(ui, "q", "Queue", &mut d.queue, &self.queue_names());
+        }
+        foot(ui, |ui| {
+            if d.later {
+                if primary(ui, true, "Add to queue") {
                     go = Some((Some(d.queue.clone()), false));
                 }
-                if ui.button("Add and start queue").clicked() {
+                if button(ui, "Add and start queue") {
                     go = Some((Some(d.queue.clone()), true));
                 }
-                if ui.button("Without a queue").clicked() {
+                if button(ui, "No queue") {
                     go = Some((None, false));
                 }
-            });
-        } else {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui.button("Download Later").clicked() {
-                    d.later = true;
-                }
-                if ui.button("  Start Download  ").clicked() {
+            } else {
+                if primary(ui, true, "Start") {
                     go = Some((None, true));
                 }
-                if ui.button("Cancel").clicked() {
-                    keep = false;
+                if button(ui, "Later") {
+                    d.later = true;
                 }
-            });
-        }
+            }
+            if button(ui, "Cancel") {
+                keep = false;
+            }
+        });
         if let Some((queue, start)) = go {
             if d.remember {
                 let mut o = self.opts.clone();
@@ -768,148 +782,5 @@ impl App {
             keep = false;
         }
         keep
-    }
-
-    fn progress(&mut self, ui: &mut Ui, d: &mut ProgD) -> bool {
-        let Some(i) = self.e.state().get(d.id).cloned() else { return false };
-        let job = self.e.job(d.id);
-        tabs(ui, &mut d.tab, &["Download status", "Speed limiter", "Options on completion"]);
-        match d.tab {
-            0 => self.progress_status(ui, &i, job.as_ref()),
-            1 => {
-                let mut on = i.limit_kb > 0;
-                let mut kb = if on { i.limit_kb } else { 100 };
-                let mut ch = ui.checkbox(&mut on, "Use a speed limit for this download").changed();
-                ui.horizontal(|ui| {
-                    ui.label("Maximum speed");
-                    ch |= ui.add_enabled(on, DragValue::new(&mut kb).range(1..=10_000_000)).changed();
-                    ui.label("KB/sec");
-                });
-                if ch {
-                    let v = if on { kb } else { 0 };
-                    if let Some(x) = self.e.state().item(d.id) {
-                        x.limit_kb = v;
-                    }
-                    if let Some(j) = &job {
-                        j.lim.set(v * 1024);
-                    }
-                }
-            }
-            _ => {
-                let mut s = self.opts.show_complete;
-                if ui.checkbox(&mut s, "Show the download complete window").changed() {
-                    let mut o = self.opts.clone();
-                    o.show_complete = s;
-                    self.set_opts(o);
-                }
-                let (mut ex, mut sh) = (i.exit_after, i.shutdown_after);
-                let a = ui.checkbox(&mut ex, "Exit the program when done").changed();
-                let b = ui.checkbox(&mut sh, "Turn off the computer when done").changed();
-                if a || b {
-                    if let Some(x) = self.e.state().item(d.id) {
-                        x.exit_after = ex;
-                        x.shutdown_after = sh;
-                    }
-                }
-            }
-        }
-        let mut keep = true;
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            if ui.button(if d.details { "<< Hide details" } else { "Show details >>" }).clicked() {
-                d.details = !d.details;
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Cancel").clicked() {
-                    self.e.stop(d.id);
-                    keep = false;
-                }
-                if job.is_some() {
-                    if ui.button("  Pause  ").clicked() {
-                        self.e.stop(d.id);
-                    }
-                } else if i.status != Status::Complete && ui.button("  Start  ").clicked() {
-                    self.e.start(d.id);
-                }
-            });
-        });
-        if d.details {
-            ui.label("Start positions and download progress by connections");
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
-            let p = ui.painter();
-            p.rect(r, 4.0, ui.visuals().extreme_bg_color, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
-            let segs = job.as_ref().map(|j| j.live.lock().unwrap().segs.clone()).unwrap_or(i.segs.clone());
-            if let Some(size) = i.size.filter(|s| *s > 0) {
-                let x = |v: u64| r.left() + r.width() * (v as f32 / size as f32);
-                for s in &segs {
-                    p.rect_filled(Rect::from_min_max(pos2(x(s.start), r.top() + 1.0), pos2(x(s.pos), r.bottom() - 1.0)), 0.0, crate::chrome::ACCENT);
-                    p.vline(x(s.start), r.y_range(), Stroke::new(1.0_f32, ui.visuals().weak_text_color()));
-                }
-            }
-            let conns = job.map(|j| j.live.lock().unwrap().conns.clone()).unwrap_or_default();
-            TableBuilder::new(ui)
-                .striped(true)
-                .max_scroll_height(170.0)
-                .column(Column::exact(40.0))
-                .column(Column::exact(130.0))
-                .column(Column::remainder())
-                .header(18.0, |mut h| {
-                    for t in ["N.", "Downloaded", "Info"] {
-                        h.col(|ui| {
-                            ui.strong(t);
-                        });
-                    }
-                })
-                .body(|b| {
-                    b.rows(18.0, conns.len(), |mut row| {
-                        let k = row.index();
-                        row.col(|ui| {
-                            ui.label((k + 1).to_string());
-                        });
-                        row.col(|ui| {
-                            ui.label(fmt_size(conns[k].got));
-                        });
-                        row.col(|ui| {
-                            ui.label(&conns[k].info);
-                        });
-                    });
-                });
-        }
-        keep
-    }
-    fn progress_status(&mut self, ui: &mut Ui, i: &Item, job: Option<&Arc<Job>>) {
-        ui.add(Label::new(&i.url).truncate());
-        let sp = job.map(|j| j.speed.load(Ordering::Relaxed)).unwrap_or(0);
-        let (msg, hls) = job
-            .map(|j| {
-                let l = j.live.lock().unwrap();
-                (l.msg.clone(), l.hls)
-            })
-            .unwrap_or_default();
-        let st = match i.status {
-            Status::Complete => "Complete".to_string(),
-            Status::Error => i.error.clone(),
-            Status::Paused => "Paused".into(),
-            Status::Running => msg,
-        };
-        let pct = i.percent().or(hls.map(|(a, n)| a as f32 / n.max(1) as f32));
-        egui::Grid::new("st").num_columns(2).spacing([24.0, 5.0]).show(ui, |ui| {
-            for (a, b) in [
-                ("Status", st),
-                ("File size", i.size.map(fmt_size).unwrap_or("Unknown".into())),
-                ("Downloaded", format!("{}{}", fmt_size(i.done), pct.map(|p| format!("  ( {:.2} % )", p * 100.0)).unwrap_or_default())),
-                ("Transfer rate", if job.is_some() { format!("{}/sec", fmt_size(sp)) } else { String::new() }),
-                ("Time left", i.size.filter(|_| sp > 0).map(|s| fmt_time(s.saturating_sub(i.done) / sp)).unwrap_or_default()),
-                ("Resume capability", if i.resumable { "Yes".into() } else if i.size.is_some() && job.is_some() { "No".into() } else { "Unknown".into() }),
-            ] {
-                ui.label(a);
-                ui.label(b);
-                ui.end_row();
-            }
-        });
-        ui.scope(|ui| {
-            ui.visuals_mut().extreme_bg_color = ui.visuals().widgets.noninteractive.bg_stroke.color;
-            ui.add(ProgressBar::new(pct.unwrap_or(0.0).clamp(0.0, 1.0)).fill(crate::chrome::ACCENT).corner_radius(4.0).desired_height(8.0));
-        });
     }
 }

@@ -141,7 +141,7 @@ impl Default for Queue {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Category {
     pub name: String,
     pub exts: String,
@@ -151,7 +151,7 @@ pub struct Category {
     pub remember: bool,
 }
 
-#[derive(Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Login {
     pub site: String,
     pub user: String,
@@ -166,7 +166,7 @@ pub enum ProxyMode {
     Script,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
     pub run_at_startup: bool,
@@ -241,6 +241,8 @@ pub struct Options {
     pub big_toolbar: bool,
     pub show_categories: bool,
     pub drop_target: bool,
+    pub simple: bool,
+    pub details: bool,
     pub categories: Vec<Category>,
 }
 impl Default for Options {
@@ -265,7 +267,7 @@ impl Default for Options {
             prevent_key: "Alt".into(), force_key: "Ctrl".into(), link_menu: true, panels: true, helper_auto: true, history: vec![], skip_addrs: String::new(), quota_warn: true, queue_panel: true, ignore_modified: false,
             dup_link: 0, proxy_retry: true, proxy_script: String::new(), proxy_http: true, proxy_https: true, ftp_pasv: true,
             dial_on: false, dial_save: false, redial: 1, redial_wait: 30, sound_start: String::new(), sound_start_on: false,
-            big_toolbar: true, show_categories: true, drop_target: false,
+            big_toolbar: true, show_categories: true, drop_target: false, simple: false, details: true,
             categories: vec![
                 c("Compressed", "zip rar r0* r1* arj gz sit sitx sea ace bz2 7z"),
                 c("Documents", "doc pdf ppt pps docx pptx"),
@@ -300,9 +302,9 @@ pub struct GrabProject {
 impl Default for GrabProject {
     fn default() -> Self {
         GrabProject {
-            name: "project_1".into(), start: String::new(), depth: 2, external: false,
+            name: "Project 1".into(), start: String::new(), depth: 2, external: false,
             exts: "jpg jpeg png gif webp".into(), exclude: String::new(), include_path: String::new(),
-            dir: downloads_dir().join("Grabber"), by_category: false, max_pages: 200, cookies: Secret::default(), logout: "logout signout".into(), user: String::new(),
+            dir: downloads_dir().join("Sites"), by_category: false, max_pages: 200, cookies: Secret::default(), logout: "logout signout".into(), user: String::new(),
             pass: Secret::default(), found: vec![],
         }
     }
@@ -313,6 +315,9 @@ pub struct Found {
     pub page: String,
     pub pick: bool,
 }
+
+pub const MAIN: &str = "Main queue";
+pub const SYNC: &str = "Sync queue";
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -330,8 +335,8 @@ impl Default for State {
         State {
             items: vec![],
             queues: vec![
-                Queue { name: "Main download queue".into(), ..Default::default() },
-                Queue { name: "Synchronization queue".into(), sync: true, ..Default::default() },
+                Queue { name: MAIN.into(), ..Default::default() },
+                Queue { name: SYNC.into(), sync: true, ..Default::default() },
             ],
             options: Options::default(), grabs: vec![], next_id: 1, quota_from: 0, quota_used: 0,
         }
@@ -348,12 +353,27 @@ impl State {
                         i.status = Status::Paused;
                     }
                 }
+                s.short_names();
                 s
             }
             Err(_) => {
                 // keep the unreadable list aside instead of overwriting it
                 let _ = std::fs::rename(p, p.with_extension("broken.json"));
                 State::default()
+            }
+        }
+    }
+    /// The first two queues had longer names before.
+    fn short_names(&mut self) {
+        for (old, new) in [("Main download queue", MAIN), ("Synchronization queue", SYNC)] {
+            if self.queues.iter().any(|q| q.name == new) {
+                continue;
+            }
+            for q in self.queues.iter_mut().filter(|q| q.name == old) {
+                q.name = new.into();
+            }
+            for i in self.items.iter_mut().filter(|i| i.queue.as_deref() == Some(old)) {
+                i.queue = Some(new.into());
             }
         }
     }

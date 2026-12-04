@@ -101,7 +101,7 @@ fn due() -> bool {
 fn work(o: &Options, say: &dyn Fn(String)) -> Result<(), String> {
     let c = net::client(o)?;
     let dir = own();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't make the folder for the video helper: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("PDM cannot make the folder for the video helper. {e}"))?;
     for p in &PARTS {
         let mine = dir.join(format!("{}.exe", p.exe));
         let update = p.exe == "yt-dlp" && mine.is_file() && due();
@@ -144,7 +144,7 @@ fn published(c: &reqwest::blocking::Client, p: &Part) -> Result<String, String> 
     let mut t = String::new();
     let r = c.get(p.sums).send().and_then(|r| r.error_for_status()).map_err(|e| format!("{}: {}", p.exe, e.without_url()))?;
     r.take(1 << 20).read_to_string(&mut t).map_err(|e| e.to_string())?;
-    checksum(&t, p.url.rsplit('/').next().unwrap_or("")).ok_or(format!("{}: no checksum is published", p.exe))
+    checksum(&t, p.url.rsplit('/').next().unwrap_or("")).ok_or(format!("{} has no checksum.", p.exe))
 }
 fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &dyn Fn(String)) -> Result<PathBuf, String> {
     let zip = p.url.ends_with(".zip");
@@ -155,13 +155,13 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &
     let mut sum = sha2::Sha256::new();
     let (mut b, mut got) = (vec![0u8; 1 << 16], 0u64);
     loop {
-        let n = r.read(&mut b).map_err(|e| format!("The connection was lost: {e}"))?;
+        let n = r.read(&mut b).map_err(|e| format!("The connection stopped. {e}"))?;
         if n == 0 {
             break;
         }
         got += n as u64;
         if got > 1 << 30 {
-            return Err("The file is far too big".into());
+            return Err("The file is too large.".into());
         }
         sum.update(&b[..n]);
         f.write_all(&b[..n]).map_err(|e| e.to_string())?;
@@ -169,7 +169,7 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &
     }
     drop(f);
     if hex(&sum.finalize()) != want {
-        return Err("The file doesn't match its published checksum, so it was thrown away".into());
+        return Err("The checksum is not correct. PDM deleted the file.".into());
     }
     if !zip {
         return Ok(file);
@@ -182,9 +182,9 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &
     let mut t = Command::new(tar);
     platform::quiet(&mut t).arg("-xf").arg(&file).arg("-C").arg(&out).args(["--include", &format!("*{name}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if !t.status().map_err(|e| e.to_string())?.success() {
-        return Err("The file can't be unpacked".into());
+        return Err("PDM cannot unpack the file.".into());
     }
-    look(&out, &name, 4).ok_or("The program isn't in the package".into())
+    look(&out, &name, 4).ok_or("The program is not in the package.".into())
 }
 fn look(d: &Path, name: &str, deep: u32) -> Option<PathBuf> {
     let f = d.join(name);
@@ -198,7 +198,7 @@ fn put(from: &Path, to: &Path) -> Result<(), String> {
     let old = to.with_extension("old");
     let _ = std::fs::remove_file(&old);
     if to.exists() && std::fs::rename(to, &old).is_err() {
-        return Err("It is in use; it is updated later".into());
+        return Err("It is in use. PDM updates it later.".into());
     }
     if let Err(e) = std::fs::rename(from, to) {
         let _ = std::fs::rename(&old, to);

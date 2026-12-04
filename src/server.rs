@@ -95,7 +95,7 @@ pub fn replace_older() {
     }
     let yes = rfd::MessageDialog::new()
         .set_title("Parallel Download Manager")
-        .set_description("An older copy is still running beside the clock. Close it and use this newer one? Unfinished downloads can be resumed.")
+        .set_description("An older copy of PDM is open. Close it and use this copy? You can start the downloads again.")
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
     if yes != rfd::MessageDialogResult::Yes {
@@ -114,6 +114,23 @@ pub fn replace_older() {
     }
     // let it finish saving
     std::thread::sleep(Duration::from_millis(500));
+}
+
+/// Asks a running copy to save and end. False when it stays.
+pub fn close_running() -> bool {
+    match ask("GET /ping") {
+        Some(r) if r.contains("pdm-ok") => {}
+        _ => return true,
+    }
+    ask("POST /quit");
+    for _ in 0..50 {
+        if TcpStream::connect(("127.0.0.1", port())).is_err() {
+            std::thread::sleep(Duration::from_millis(300));
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    false
 }
 
 pub fn parse_args(a: &[String]) -> Incoming {
@@ -215,7 +232,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
             let stale = v != addon_version();
             static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if stale && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                e.push(Ev::Note(format!("{me} is still running an older browser add-on. Open its extensions page (chrome://extensions or edge://extensions), press the round arrow on the Parallel Download Manager card, then reload your page.")));
+                e.push(Ev::Note(format!("{me} uses an old add-on.\n1. Open its extensions page.\n2. Press the round arrow on the Parallel Download Manager card.\n3. Reload your web page.")));
                 platform::show(true);
             }
         }

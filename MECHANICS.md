@@ -19,7 +19,7 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | Sites without the bar: `*.gstatic.com media.tenor.co media*.giphy.com` | default setting | same |
 | Page script is put into every open page on each connect | background.js | once per start of the add-on |
 | Warns about other download add-ons it knows | background.js | warns about the original's own two ids, can switch it off |
-| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt; a helper (yt-dlp, ffmpeg, Deno), installed by itself from its makers and checked against published checksums, lists and fetches the versions |
+| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt for named sites; plain video lists are joined by the program; lists with separate sound, parts of one file, or DASH go to the helper. A helper (yt-dlp, ffmpeg, Deno), installed by itself from its makers and checked against published checksums, lists and fetches the versions |
 | Right-click: link, whole page's links, selected links, an entry on the browser's downloads page | background.js | one entry that does the first three (the person's wish) |
 
 ## Program defaults
@@ -31,3 +31,5 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | 8 connections | setting MaxConnectionsNumber |
 | 30 s between redials | setting mRedialTime |
 | 30 s time-out, 20 tries | estimated; looked for in the strings, not found as a named value |
+| Windows proxy (servers, direct sites, script), read when a download starts | Windows settings |
+| Setup for one person: Start menu, desktop, list of apps | ours; the setup file is the program under another name |

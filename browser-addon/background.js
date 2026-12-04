@@ -23,7 +23,7 @@ async function ping() {
   if (j) chrome.storage.local.set({ app: j });
   chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
   chrome.action.setBadgeText({ text: !j ? "off" : j.addon_ready && j.addon_ready !== VERSION ? "new" : other ? "2x" : "" });
-  chrome.action.setTitle({ title: !j ? "Parallel Download Manager isn't running" : other ? other.name + " is also on and may take the same downloads" : "Parallel Download Manager" });
+  chrome.action.setTitle({ title: !j ? "PDM is closed" : other ? other.name + " is on. It can take the same downloads" : "Parallel Download Manager" });
   return j;
 }
 // Starts the program through the helper it registered, when it isn't running.
@@ -137,14 +137,14 @@ chrome.runtime.onInstalled.addListener(async () => {
 async function tell(tab, text) {
   try { await chrome.tabs.sendMessage(tab.id, { cmd: "note", text }, { frameId: 0 }); } catch {}
 }
-const OFF = "Parallel Download Manager couldn't be started. Start it and try again.";
+const OFF = "PDM did not start. Start PDM. Then try again.";
 chrome.contextMenus.onClicked.addListener(async (i, tab) => {
   const page = i.frameUrl || i.pageUrl || (tab && tab.url);
   const one = [i.srcUrl, i.linkUrl].find(u => u && /^(https?|ftp):/.test(u));
   if (one) { if (!await send(one, page)) tell(tab, OFF); return; }
   let links = [];
   try { links = await chrome.tabs.sendMessage(tab.id, { cmd: "links", sel: !!i.selectionText }, { frameId: i.frameId || 0 }); } catch {}
-  if (!links || !links.length) tell(tab, "No links were found to download here.");
+  if (!links || !links.length) tell(tab, "No links found.");
   else if (!await post({ url: "", links })) tell(tab, OFF);
 });
 async function menus() {

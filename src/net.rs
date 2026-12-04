@@ -54,11 +54,14 @@ pub enum NetErr {
     /// Asking again won't help (not found, forbidden...).
     Fatal(String),
     Retry(String),
+    /// A video whose parts only the helper can join.
+    Helper,
 }
 impl NetErr {
     pub fn text(&self) -> String {
         match self {
-            NetErr::Changed => "The file changed on the server".into(),
+            NetErr::Changed => "The file changed on the server.".into(),
+            NetErr::Helper => "This video needs the video helper. Select Help, Browser add-on.".into(),
             NetErr::Fatal(s) | NetErr::Retry(s) => s.clone(),
         }
     }
@@ -73,7 +76,12 @@ pub fn client(o: &Options) -> Result<Client, String> {
         .redirect(reqwest::redirect::Policy::limited(15));
     match o.proxy {
         ProxyMode::None => b = b.no_proxy(),
-        ProxyMode::System => {}
+        ProxyMode::System => {
+            let w = crate::platform::windows_proxy();
+            if w.on() {
+                b = b.no_proxy().proxy(reqwest::Proxy::custom(move |u| w.pick(u.as_str()).and_then(|p| url::Url::parse(&p).ok())));
+            }
+        }
         ProxyMode::Manual => {
             let mut u = url::Url::parse(&format!("{}://{}:{}", o.proxy_type, o.proxy_host, o.proxy_port)).map_err(|e| format!("Proxy: {e}"))?;
             if !o.proxy_user.is_empty() {
@@ -116,18 +124,18 @@ fn get(c: &Client, r: &Req, url: &str) -> reqwest::blocking::RequestBuilder {
 fn send(q: reqwest::blocking::RequestBuilder) -> Result<Response, NetErr> {
     let resp = q.send().map_err(|e| {
         let why = std::error::Error::source(&e).map(|s| s.to_string()).unwrap_or_default();
-        NetErr::Retry(if e.is_timeout() { "The server didn't answer in time".into() } else { format!("Can't connect: {why}") })
+        NetErr::Retry(if e.is_timeout() { "The server did not answer in time.".into() } else { format!("PDM cannot connect. {why}") })
     })?;
     let s = resp.status();
     if s.is_success() {
         return Ok(resp);
     }
     let msg = match s.as_u16() {
-        401 | 407 => "The site asks for a user name and password".to_string(),
-        403 => "The site refused access (403)".into(),
-        404 | 410 => "The file wasn't found on the server".into(),
+        401 | 407 => "The site needs a user name and a password.".to_string(),
+        403 => "The site refused access (403).".into(),
+        404 | 410 => "The file is not on the server.".into(),
         416 => return Err(NetErr::Changed),
-        n => format!("The server answered with error {n}"),
+        n => format!("The server gave error {n}."),
     };
     Err(if s.is_server_error() || s.as_u16() == 429 || s.as_u16() == 408 { NetErr::Retry(msg) } else { NetErr::Fatal(msg) })
 }
@@ -231,12 +239,21 @@ fn open_ftp(r: &Req, from: u64) -> Result<Opened, NetErr> {
     use std::net::ToSocketAddrs;
     let e = |e: suppaftp::FtpError| NetErr::Retry(format!("FTP: {e}"));
     let u = url::Url::parse(&r.url).map_err(|e| NetErr::Fatal(e.to_string()))?;
-    let addr = (u.host_str().unwrap_or(""), u.port().unwrap_or(21))
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut a| a.next())
-        .ok_or_else(|| NetErr::Retry("Can't find the server".into()))?;
-    let mut f = suppaftp::FtpStream::connect_timeout(addr, Duration::from_secs(30)).map_err(e)?;
+    let host = u.host_str().unwrap_or("").trim_matches(|c| "[]".contains(c));
+    let all: Vec<_> = (host, u.port().unwrap_or(21)).to_socket_addrs().map(Iterator::collect).unwrap_or_default();
+    // a name can have several addresses, and not all may answer
+    let mut f = None;
+    let mut why = NetErr::Retry("PDM cannot find the server.".into());
+    for a in all {
+        match suppaftp::FtpStream::connect_timeout(a, Duration::from_secs(if a.is_ipv6() { 10 } else { 30 })) {
+            Ok(x) => {
+                f = Some((x, a.is_ipv6()));
+                break;
+            }
+            Err(x) => why = e(x),
+        }
+    }
+    let Some((mut f, v6)) = f else { return Err(why) };
     let _ = f.get_ref().set_read_timeout(Some(Duration::from_secs(30)));
     let dec = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().to_string();
     let (user, pass) = if !r.user.is_empty() {
@@ -248,19 +265,30 @@ fn open_ftp(r: &Req, from: u64) -> Result<Opened, NetErr> {
     };
     let path = dec(u.path());
     if [&path, &user, &pass].iter().any(|s| s.contains(['\r', '\n'])) {
-        return Err(NetErr::Fatal("The address isn't valid".into()));
+        return Err(NetErr::Fatal("The address is not correct.".into()));
     }
+    // a server behind a router may give an address of its own network
+    f.set_passive_nat_workaround(true);
     if r.ftp_active {
         f.set_mode(suppaftp::Mode::Active);
+    } else if v6 {
+        f.set_mode(suppaftp::Mode::ExtendedPassive);
     }
-    f.login(user, pass).map_err(|e| NetErr::Fatal(format!("FTP sign-in: {e}")))?;
+    f.login(user, pass).map_err(|e| match e {
+        // a wrong name or password; anything else may pass
+        suppaftp::FtpError::UnexpectedResponse(x) if x.status.code() == 530 => NetErr::Fatal("The FTP sign-in failed. Check the user name and password.".into()),
+        e => NetErr::Retry(format!("The FTP sign-in failed. {e}")),
+    })?;
     f.transfer_type(suppaftp::types::FileType::Binary).map_err(e)?;
     let size = f.size(&path).ok().map(|n| n as u64);
     let can = f.resume_transfer(from as usize).is_ok();
     if from > 0 && !can {
         return Err(NetErr::Changed);
     }
-    let data = f.retr_as_stream(&path).map_err(e)?;
+    let data = f.retr_as_stream(&path).map_err(|x| match x {
+        suppaftp::FtpError::UnexpectedResponse(m) if m.status.code() == 550 => NetErr::Fatal("The file is not on the server.".into()),
+        x => e(x),
+    })?;
     let _ = data.get_ref().set_read_timeout(Some(Duration::from_secs(30)));
     Ok(Opened {
         body: Box::new(FtpBody { _ctl: f, data }),
@@ -287,6 +315,12 @@ pub fn is_hls(url: &str, ctype: &str) -> bool {
     p.ends_with(".m3u8") || ctype.to_lowercase().contains("mpegurl")
 }
 
+/// A list only the video helper understands.
+pub fn is_dash(url: &str, ctype: &str) -> bool {
+    let p = url::Url::parse(url).map(|u| u.path().to_lowercase()).unwrap_or_default();
+    p.ends_with(".mpd") || ctype.to_lowercase().contains("dash+xml")
+}
+
 /// The pieces of a video playlist, best quality first choice. `true` = MP4 pieces.
 pub fn hls_parts(c: &Client, r: &Req) -> Result<(Vec<String>, bool), NetErr> {
     let mut url = r.url.clone();
@@ -294,69 +328,75 @@ pub fn hls_parts(c: &Client, r: &Req) -> Result<(Vec<String>, bool), NetErr> {
         let (b, _, base) = fetch(c, r, &url, 8 << 20)?;
         match parse_hls(&String::from_utf8_lossy(&b), &base).map_err(NetErr::Fatal)? {
             Hls::Master(u) => url = u,
+            Hls::Split => return Err(NetErr::Helper),
             Hls::Media(p, mp4) => return Ok((p, mp4)),
         }
     }
-    Err(NetErr::Fatal("The video playlist couldn't be read".into()))
+    Err(NetErr::Fatal("PDM cannot read the video list.".into()))
 }
 #[derive(Debug, PartialEq)]
 pub enum Hls {
     Master(String),
+    /// Picture and sound apart, or parts of one big file.
+    Split,
     Media(Vec<String>, bool),
 }
 pub fn parse_hls(text: &str, base: &str) -> Result<Hls, String> {
     let base = url::Url::parse(base).map_err(|e| e.to_string())?;
     let abs = |s: &str| base.join(s.trim()).map(|u| u.to_string()).map_err(|e| e.to_string());
     if !text.trim_start().trim_start_matches('\u{feff}').starts_with("#EXTM3U") {
-        return Err("This isn't a video playlist".into());
+        return Err("This is not a video list.".into());
     }
     static BAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[:,]BANDWIDTH=(\d+)").unwrap());
     static URI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"URI="([^"]+)""#).unwrap());
-    let mut best: Option<(u64, String)> = None;
-    let mut pending: Option<u64> = None;
+    static GROUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"GROUP-ID="([^"]+)""#).unwrap());
+    static AUDIO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[:,]AUDIO="([^"]+)""#).unwrap());
+    let (mut sounds, mut split) = (vec![], false);
+    let mut best: Option<(u64, String, Option<String>)> = None;
+    let mut pending: Option<(u64, Option<String>)> = None;
     let (mut parts, mut mp4) = (vec![], false);
     for l in text.lines().map(str::trim) {
         if l.starts_with("#EXT-X-STREAM-INF") {
-            pending = Some(BAND.captures(l).and_then(|c| c[1].parse().ok()).unwrap_or(0));
+            pending = Some((BAND.captures(l).and_then(|c| c[1].parse().ok()).unwrap_or(0), AUDIO.captures(l).map(|c| c[1].to_string())));
+        } else if l.starts_with("#EXT-X-MEDIA:") && l.contains("TYPE=AUDIO") && URI.is_match(l) {
+            sounds.extend(GROUP.captures(l).map(|c| c[1].to_string()));
         } else if l.starts_with("#EXT-X-KEY") && !l.contains("METHOD=NONE") {
-            return Err("This video stream is protected and can't be saved".into());
+            return Err("This video is protected. PDM cannot save it.".into());
         } else if l.starts_with("#EXT-X-BYTERANGE") {
-            return Err("This kind of video stream isn't supported yet".into());
+            split = true;
         } else if l.starts_with("#EXT-X-MAP") {
-            if l.contains("BYTERANGE") {
-                return Err("This kind of video stream isn't supported yet".into());
-            }
+            split |= l.contains("BYTERANGE");
             if let Some(c) = URI.captures(l) {
                 mp4 = true;
                 parts.push(abs(&c[1])?);
             }
         } else if !l.is_empty() && !l.starts_with('#') {
             match pending.take() {
-                Some(b) => {
+                Some((b, sound)) => {
                     if best.as_ref().map(|x| b > x.0).unwrap_or(true) {
-                        best = Some((b, abs(l)?));
+                        best = Some((b, abs(l)?, sound));
                     }
                 }
                 None => parts.push(abs(l)?),
             }
         }
     }
-    if let Some((_, u)) = best {
-        return Ok(Hls::Master(u));
+    if let Some((_, u, sound)) = best {
+        return Ok(if sound.is_some_and(|s| sounds.contains(&s)) { Hls::Split } else { Hls::Master(u) });
     }
     if !text.contains("#EXT-X-ENDLIST") {
-        return Err("Live streams can't be saved".into());
+        return Err("PDM cannot save live video.".into());
     }
     if parts.is_empty() {
-        return Err("The video playlist is empty".into());
+        return Err("The video list is empty.".into());
     }
-    Ok(Hls::Media(parts, mp4))
+    Ok(if split { Hls::Split } else { Hls::Media(parts, mp4) })
 }
 
 /// Lists a ZIP on the server by reading only its end.
 pub fn zip_list(c: &Client, r: &Req) -> Result<Vec<(String, u64)>, String> {
     let o = open(c, r, 0, Some(1), "").map_err(|e| e.text())?;
-    let size = o.size.filter(|_| o.ranged).ok_or("The server can't show this file's contents")?;
+    let size = o.size.filter(|_| o.ranged).ok_or("The server cannot show the contents of this file.")?;
     drop(o);
     let from = size.saturating_sub(4 << 20);
     let mut v = vec![];
@@ -366,9 +406,9 @@ pub fn zip_list(c: &Client, r: &Req) -> Result<Vec<(String, u64)>, String> {
 pub fn parse_zip(v: &[u8], base: u64) -> Result<Vec<(String, u64)>, String> {
     let u16_ = |i: usize| v.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
     let u32_ = |i: usize| v.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64);
-    let end = v.windows(4).rposition(|w| w == b"PK\x05\x06").ok_or("This isn't a ZIP file")?;
-    let cd = u32_(end + 16).ok_or("The ZIP is damaged")?;
-    let mut i = cd.checked_sub(base).ok_or("The ZIP's list is too long to show")? as usize;
+    let end = v.windows(4).rposition(|w| w == b"PK\x05\x06").ok_or("This is not a ZIP file.")?;
+    let cd = u32_(end + 16).ok_or("The ZIP file is damaged.")?;
+    let mut i = cd.checked_sub(base).ok_or("The ZIP list is too long.")? as usize;
     let mut out = vec![];
     while v.get(i..i + 4) == Some(b"PK\x01\x02") {
         let (Some(n), Some(x), Some(k), Some(s)) = (u16_(i + 28), u16_(i + 30), u16_(i + 32), u32_(i + 24)) else { break };
@@ -379,6 +419,9 @@ pub fn parse_zip(v: &[u8], base: u64) -> Result<Vec<(String, u64)>, String> {
     Ok(out)
 }
 
+#[cfg(test)]
+#[path = "net_tests.rs"]
+mod servers;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,6 +438,9 @@ mod tests {
         assert_eq!(parse_hls(m, "http://a/b/x.m3u8").unwrap(), Hls::Master("http://a/b/hi.m3u8".into()));
         let p = "#EXTM3U\n#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXT-X-ENDLIST";
         assert_eq!(parse_hls(p, "http://a/x.m3u8").unwrap(), Hls::Media(vec!["http://a/1.ts".into(), "http://a/2.ts".into()], false));
+        let apart = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\nv.m3u8";
+        assert_eq!(parse_hls(apart, "http://a/x").unwrap(), Hls::Split);
+        assert_eq!(parse_hls(&apart.replace(",URI=\"s.m3u8\"", ""), "http://a/x").unwrap(), Hls::Master("http://a/v.m3u8".into()));
         assert!(parse_hls("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n1.ts\n#EXT-X-ENDLIST", "http://a/x").is_err());
     }
 }

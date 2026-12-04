@@ -21,8 +21,8 @@ pub fn state() -> State {
         s.items.push(Item {
             id: k as u64 + 1, url: format!("https://example.com/files/{n}"), name: n.into(), dir, category: cat,
             size: Some(size), done, status: st, desc: d.into(), resumable: true, last_try: base + k as i64 * 18000,
-            added: base, error: if st == Status::Error { "The file wasn't found on the server".into() } else { String::new() },
-            queue: d.starts_with("Queue").then(|| "Main download queue".to_string()), ..Default::default()
+            added: base, error: if st == Status::Error { "The file is not on the server.".into() } else { String::new() },
+            queue: d.starts_with("Queue").then(|| MAIN.to_string()), ..Default::default()
         });
     }
     s.next_id = 17;
@@ -49,8 +49,8 @@ pub fn jobs(e: &Arc<Engine>) {
                 Seg { start: k * step, pos: k * step + (step as f64 * part) as u64, end: (k + 1) * step, busy: true }
             })
             .collect();
-        let conns = segs.iter().map(|s| Conn { got: s.pos - s.start, info: "Receiving data...".into(), on: true }).collect();
-        let live = Live { segs, conns, size: Some(size), resumable: true, msg: "Receiving data...".into(), ..Default::default() };
+        let conns = segs.iter().map(|s| Conn { got: s.pos - s.start, info: "Receiving...".into(), on: true }).collect();
+        let live = Live { segs, conns, size: Some(size), resumable: true, msg: "Receiving...".into(), ..Default::default() };
         e.jobs.lock().unwrap().insert(id, Arc::new(Job::for_demo(speed, live)));
     }
 }

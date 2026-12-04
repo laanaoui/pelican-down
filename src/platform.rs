@@ -139,23 +139,87 @@ pub fn dial_entries() -> Vec<String> {
     })
     .clone()
 }
-/// The proxy set in Windows, when one is switched on.
-pub fn system_proxy() -> Option<(String, u16)> {
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    let get = |v: &str| -> Option<String> {
-        let o = quiet(Command::new("reg").args(["query", key, "/v", v])).output().ok()?;
-        String::from_utf8_lossy(&o.stdout).lines().find(|l| l.contains(v))?.split_whitespace().last().map(String::from)
-    };
-    if get("ProxyEnable")? != "0x1" {
-        return None;
-    }
-    let s = get("ProxyServer")?;
-    let one = s.split(';').find_map(|x| x.strip_prefix("http=")).unwrap_or(s.split(';').next()?).to_string();
-    let one = one.rsplit('/').next()?;
-    let (h, p) = one.rsplit_once(':')?;
-    Some((h.into(), p.parse().ok()?))
+/// What Windows' own network settings say: servers, sites that go directly, script.
+#[derive(Clone, Default)]
+pub struct WinProxy {
+    pub server: String,
+    pub skip: String,
+    pub script: String,
 }
-/// Asks an automatic configuration script which proxy to use for an address.
+#[cfg(windows)]
+pub fn windows_proxy() -> WinProxy {
+    use windows_sys::Win32::{Foundation::GlobalFree, Networking::WinHttp::*};
+    // only tests set this
+    if let Ok(server) = std::env::var("PDM_SYSPROXY") {
+        return WinProxy { server, ..Default::default() };
+    }
+    unsafe {
+        let mut c: WINHTTP_CURRENT_USER_IE_PROXY_CONFIG = std::mem::zeroed();
+        if WinHttpGetIEProxyConfigForCurrentUser(&mut c) == 0 {
+            return WinProxy::default();
+        }
+        let take = |p: *mut u16| {
+            if p.is_null() {
+                return String::new();
+            }
+            let n = (0..).take_while(|k| *p.add(*k) != 0).count();
+            let t = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+            GlobalFree(p as _);
+            t
+        };
+        WinProxy { server: take(c.lpszProxy), skip: take(c.lpszProxyBypass), script: take(c.lpszAutoConfigUrl) }
+    }
+}
+#[cfg(not(windows))]
+pub fn windows_proxy() -> WinProxy {
+    WinProxy::default()
+}
+impl WinProxy {
+    pub fn on(&self) -> bool {
+        !self.server.is_empty() || !self.script.is_empty()
+    }
+    /// The proxy for an address; none = directly.
+    pub fn pick(&self, url: &str) -> Option<String> {
+        if !self.script.is_empty() {
+            if let Some(p) = script_proxy(&self.script, url) {
+                return Some(p);
+            }
+        }
+        let u = url::Url::parse(url).ok()?;
+        let host = u.host_str()?.to_lowercase();
+        if host == "localhost" || host == "[::1]" || host.starts_with("127.") {
+            return None;
+        }
+        let skip = self.skip.to_lowercase();
+        for s in skip.split([';', ' ', ',']).filter(|s| !s.is_empty()) {
+            let s = s.split("://").last().unwrap_or(s);
+            if s == "<local>" && !host.contains('.') || like(s, &host) || u.port().is_some_and(|p| like(s, &format!("{host}:{p}"))) {
+                return None;
+            }
+        }
+        let list: Vec<&str> = self.server.split([';', ' ']).filter(|s| !s.is_empty()).collect();
+        let of = |k: &str| list.iter().find_map(|s| s.strip_prefix(k)).map(str::to_string);
+        let named = of(&format!("{}=", u.scheme())).or_else(|| list.iter().find(|s| !s.contains('=')).map(|s| s.to_string()));
+        let (p, kind) = match named {
+            Some(p) => (p, "http"),
+            None => (of("socks=")?, "socks4"),
+        };
+        Some(if p.contains("://") { p } else { format!("{kind}://{p}") })
+    }
+}
+/// `*` stands for anything.
+fn like(pattern: &str, t: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == t,
+        Some((a, rest)) => t.strip_prefix(a).is_some_and(|t| (0..=t.len()).filter(|k| t.is_char_boundary(*k)).any(|k| like(rest, &t[k..]))),
+    }
+}
+/// The server and port in Windows' settings.
+pub fn system_proxy() -> Option<(String, u16)> {
+    let p = WinProxy { skip: String::new(), script: String::new(), ..windows_proxy() }.pick("http://example.com/")?;
+    let u = url::Url::parse(&p).ok()?;
+    Some((u.host_str()?.into(), u.port_or_known_default()?))
+}/// Asks an automatic configuration script which proxy to use for an address.
 #[cfg(windows)]
 pub fn script_proxy(script: &str, url: &str) -> Option<String> {
     use windows_sys::Win32::{Foundation::GlobalFree, Networking::WinHttp::*};
@@ -192,11 +256,15 @@ pub fn script_proxy(_: &str, _: &str) -> Option<String> {
 pub fn hang_up() {
     let _ = quiet(Command::new("rasdial").arg("/disconnect")).spawn();
 }
-pub fn set_startup(on: bool) {
+/// The command that starts the program with Windows, if any.
+pub fn startup() -> Option<String> {
+    let o = quiet(Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "ParallelDownloadManager"])).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).to_string())
+}
+pub fn set_startup(exe: Option<&Path>) {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     let mut c = Command::new("reg");
-    if on {
-        let exe = std::env::current_exe().unwrap_or_default();
+    if let Some(exe) = exe {
         c.args(["add", key, "/v", "ParallelDownloadManager", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" /tray", exe.display()));
     } else {
         c.args(["delete", key, "/v", "ParallelDownloadManager", "/f"]);
@@ -299,6 +367,19 @@ pub fn register_host(dir: &Path) {
         let _ = quiet(Command::new("reg").args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file)).spawn();
     }
 }
+/// Takes the browser entry away again, when it starts this program file.
+pub fn unregister_host(exe: &Path) {
+    let file = data_dir().join("native-host.json");
+    let j: serde_json::Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if j["path"].as_str().map(Path::new) != Some(exe) {
+        return;
+    }
+    let Some(name) = j["name"].as_str() else { return };
+    for b in [r"Google\Chrome", r"Microsoft\Edge", "Chromium"] {
+        let _ = quiet(Command::new("reg").args(["delete", &format!(r"HKCU\Software\{b}\NativeMessagingHosts\{name}"), "/f"])).status();
+    }
+    let _ = std::fs::remove_file(file);
+}
 /// Opens the add-ons page of a browser ("chrome" or "msedge").
 pub fn extensions_page(browser: &str) {
     let page = if browser == "chrome" { "chrome://extensions/" } else { "edge://extensions/" };
@@ -310,7 +391,7 @@ pub struct Tray(#[allow(dead_code)] tray_icon::TrayIcon);
 pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
     use tray_icon::{menu::{Menu, MenuEvent, MenuItem}, Icon, TrayIconBuilder, TrayIconEvent};
     let menu = Menu::new();
-    for (id, label) in [("show", "Open"), ("add", "Add new download"), ("pause", "Pause all"), ("exit", "Exit")] {
+    for (id, label) in [("show", "Open"), ("add", "Add download"), ("pause", "Stop all"), ("exit", "Exit")] {
         menu.append(&MenuItem::with_id(id, label, true, None)).ok()?;
     }
     let act = std::sync::Arc::new(act);
@@ -332,28 +413,28 @@ pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
         .map(Tray)
 }
 
-/// Original icon: three parallel bars meeting a tray.
+/// The program's mark: three lines above a tray, on a blue tile.
 pub fn icon() -> (Vec<u8>, u32, u32) {
-    let n = 32i32;
-    let mut v = vec![0u8; (n * n * 4) as usize];
-    for y in 0..n {
-        for x in 0..n {
-            let i = ((y * n + x) * 4) as usize;
-            let corner = (x - 16).abs().max((y - 16).abs()) > 14 && (x - 16).abs() + (y - 16).abs() > 27;
-            if corner {
-                continue;
-            }
-            let bar = |c: i32, t: i32, b: i32| (x - c).abs() <= 2 && y >= t && y <= b;
-            let white = bar(8, 6, 16) || bar(16, 6, 20) || bar(24, 6, 16) || ((23..=26).contains(&y) && (5..=27).contains(&x));
-            let c = if white { [255, 255, 255] } else { [20, 118 - y as u8, 138 + y as u8] };
-            v[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
-        }
-    }
-    (v, n as u32, n as u32)
+    let im = image::load_from_memory(include_bytes!("../browser-addon/icon32.png")).map(|i| i.to_rgba8()).unwrap_or_default();
+    let (w, h) = im.dimensions();
+    (im.into_raw(), w, h)
 }
-
 #[cfg(all(test, windows))]
 mod tests {
+    #[test]
+    fn windows_proxy_rules() {
+        let p = super::WinProxy { server: "http=a:80;https=b:81;socks=c:82".into(), skip: "*.in.example;<local>;10.*".into(), script: String::new() };
+        assert_eq!(p.pick("http://x.org/").unwrap(), "http://a:80");
+        assert_eq!(p.pick("https://x.org/").unwrap(), "http://b:81");
+        for d in ["http://w.in.example/", "http://nas/", "http://10.1.2.3/", "http://127.0.0.1:9/", "http://localhost/"] {
+            assert!(p.pick(d).is_none(), "{d}");
+        }
+        let one = super::WinProxy { server: "s:3128".into(), ..Default::default() };
+        assert_eq!(one.pick("https://x.org/").unwrap(), "http://s:3128");
+        let socks = super::WinProxy { server: "socks=c:82".into(), ..Default::default() };
+        assert_eq!(socks.pick("https://x.org/").unwrap(), "socks4://c:82");
+        super::windows_proxy();
+    }
     #[test]
     fn secrets_round_trip() {
         let p = super::protect("hunter2");

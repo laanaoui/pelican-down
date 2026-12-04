@@ -13,3 +13,11 @@ When a task is finished, always commit the work and push it to `origin` on the c
 7. A release: raise `version` in `Cargo.toml`, push, then push a tag `v<version>`; the Release workflow builds every package and publishes them. See README.md.
 8. If `git` isn't on PATH on Windows, use the copy that comes with GitHub Desktop:
    `%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`.
+
+## Pelican Suite identity
+
+- The product family is **Pelican Suite**: **Pelican Launcher**, **Pelican Down**, **Pelican Stats**, and **Pelican Field**.
+- Final 1024×1024 PNG icons and the naming summary are in `packaging/icon/pelican-suite/`.
+- Use the existing engraved ivory-and-black pelican, saturated rounded-square tiles, and assigned colors: indigo for Launcher, blue for Down, green for Stats, and cyan for Field.
+- Reuse these assets for product and packaging work. Do not regenerate or overwrite them unless the user explicitly asks.
+- **Pelican Nest** and **Pelican Data** were working names; do not reintroduce them.

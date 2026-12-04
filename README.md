@@ -67,10 +67,10 @@ Settings and download lists live in `%APPDATA%\PelicanDown` (Windows), `~/Librar
 
 ## Website
 
-`website/` is the app's static website (plain HTML, CSS and a little JavaScript; nothing to build).
-Its download buttons find the latest release's files for the visitor's system. Publish it with
-any static host, or GitHub Pages through a small Pages workflow that uploads the `website/`
-folder (Pages itself only offers the root or `docs/` folders).
+The website is at **https://myominnoo.github.io/pelican-down/**. It lives in `website/` (plain HTML,
+CSS and a little JavaScript; nothing to build), and the Website workflow publishes it to GitHub
+Pages whenever it changes on `main`. Its download buttons find the latest release's files for the
+visitor's system.
 
 ## Build from source
 

@@ -411,7 +411,7 @@ impl App {
             Kind::Speed(_) => ("Speed limiter".into(), vec2(360.0, 110.0)),
             Kind::Delete(..) => ("Confirm deletion".into(), vec2(420.0, 130.0)),
             Kind::Note(_) => ("Message".into(), vec2(420.0, 120.0)),
-            Kind::Addon => ("Browser add-on".into(), vec2(520.0, 300.0)),
+            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 320.0)),
             Kind::About => ("About".into(), vec2(400.0, 170.0)),
         }
     }
@@ -600,7 +600,7 @@ impl App {
                         platform::extensions_page("msedge");
                     }
                 });
-                ui.label("2. There, switch on Developer mode. If an older copy of this add-on is listed, remove it.");
+                ui.label("2. There, switch on Developer mode and leave it on. If an older copy of this add-on is listed, remove it.");
                 ui.horizontal(|ui| {
                     ui.label("3. Press Load unpacked and paste this folder:");
                     if ui.button("Copy folder").clicked() {
@@ -613,7 +613,7 @@ impl App {
                     }
                 });
                 ui.label("4. Reload the page you want to download from. This window then says Connected.");
-                ui.weak("Another download manager's add-on can take the same files; switch it off while using this one.");
+                ui.weak("Another download manager's add-on can take the same files; switch it off while using this one. YouTube videos are sent in protected or split pieces and can't be saved.");
                 if let Err(e) = res {
                     self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
                 }

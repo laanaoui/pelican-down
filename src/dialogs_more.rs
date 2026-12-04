@@ -563,7 +563,6 @@ pub fn refresh_addon() {
 pub(super) fn write_addon(d: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(d)?;
     for (n, t) in [
-        ("panel.css", include_str!("../browser-addon/panel.css")),
         ("manifest.json", include_str!("../browser-addon/manifest.json")),
         ("background.js", include_str!("../browser-addon/background.js")),
         ("content.js", include_str!("../browser-addon/content.js")),

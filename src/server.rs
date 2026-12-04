@@ -171,10 +171,19 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let me = if ua.contains("Edg/") { "Microsoft Edge" } else if ua.contains("OPR/") { "Opera" } else if ua.contains("Chrome/") { "Google Chrome" } else { "Other Chromium browsers" };
         let on = o.browser_capture && o.browsers.iter().find(|b| b.0 == me).map(|b| b.1).unwrap_or(true);
         let v = get("x-pdm-addon");
-        if !v.is_empty() && v.len() < 20 {
-            *SEEN.lock().unwrap() = Some((me.to_string(), v));
+        let old = v.is_empty() && ua.contains("Chrome/") && (ext || get("sec-fetch-site") == "none");
+        if (!v.is_empty() || old) && v.len() < 20 {
+            let v = if old { "1.0".to_string() } else { v };
+            *SEEN.lock().unwrap() = Some((me.to_string(), v.clone()));
+            // add-ons never reload themselves: a browser may leave them switched off
+            let stale = v != addon_version();
+            static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if stale && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                e.push(Ev::Note(format!("{me} is still running an older browser add-on. Open its extensions page (chrome://extensions or edge://extensions), press the round arrow on the Parallel Download Manager card, then reload your page.")));
+                platform::show(true);
+            }
         }
-        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon":addon_version(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
+        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;

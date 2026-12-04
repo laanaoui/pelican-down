@@ -10,17 +10,9 @@ async function ping() {
   } catch {}
   if (!j || j.app !== "pdm-ok") j = null;
   chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
-  chrome.action.setBadgeText({ text: j ? "" : "off" });
+  chrome.action.setBadgeText({ text: !j ? "off" : j.addon_ready && j.addon_ready !== VERSION ? "new" : "" });
   chrome.action.setTitle({ title: j ? "Parallel Download Manager" : "Parallel Download Manager isn't running" });
-  if (j && j.addon && j.addon !== VERSION) renew(j.addon);
   return j;
-}
-// the program puts newer files in the add-on's folder; load them once
-async function renew(v) {
-  const { renewed } = await chrome.storage.local.get("renewed");
-  if (renewed === v) return;
-  await chrome.storage.local.set({ renewed: v });
-  setTimeout(() => chrome.runtime.reload(), 1500);
 }
 async function post(body) {
   try {

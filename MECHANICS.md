@@ -8,7 +8,7 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 |---|---|---|
 | Link to the program: WebSocket on 127.0.0.1:1001 (then 0.1.0.1:1001), then the native messaging host `com.tonec.idm`; 1.5 s per try, each failed round waits 5 s longer, gives up after 120 rounds | background.js, link function | HTTP on 127.0.0.1:41777; native messaging helper `com.paralleldm.link` when the program is closed |
 | Keep-alive every 15 s on older protocol versions (below 97) | background.js | asked when needed instead, nothing to keep alive |
-| Helper is registered under Chrome and Edge `NativeMessagingHosts`, limited to its own add-on ids | IDMan.exe strings 0x70b48c, 0x70c22c; IDMMsgHost.json | same keys, per person, limited to our add-on folder's id |
+| Helper is registered under Chrome and Edge `NativeMessagingHosts`, limited to its own add-on ids | IDMan.exe strings 0x70b48c, 0x70c22c; IDMMsgHost.json | same keys on Windows; on macOS and Linux a host file in each Chromium browser's own `NativeMessagingHosts` folder (Chrome, Edge, Chromium, Brave, Vivaldi); per person, limited to our add-on folder's id |
 | Helper talks to the running program over a named pipe and can ask it to start its monitor | IDMMsgHost.exe strings | helper starts the program hidden and waits up to 12 s |
 | Every download is paused at creation, then cancelled or resumed once the file name is known and the program has answered | background.js, downloads.onCreated / onDeterminingFilename | same; a pause is always lifted within 20 s |
 | Whether to take it: file types list, then excluded sites, then excluded addresses; the "force" and "prevent" keys win | background.js; list check IDMan.exe 0x551d30 | same order |
@@ -31,5 +31,6 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | 8 connections | setting MaxConnectionsNumber |
 | 30 s between redials | setting mRedialTime |
 | 30 s time-out, 20 tries | estimated; looked for in the strings, not found as a named value |
-| Windows proxy (servers, direct sites, script), read when a download starts | Windows settings |
+| System proxy, read when a download starts: Windows settings (servers, direct sites, script); macOS network settings (servers, exceptions); Linux `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` | system settings |
+| Video helper builds per system: yt-dlp from its makers; Deno from its makers; ffmpeg from yt-dlp's builds (Windows, Linux) or martin-riedl.de (macOS); each checked against the checksum published beside it | ours |
 | Setup for one person: Start menu, desktop, list of apps | ours; the setup file is the program under another name |

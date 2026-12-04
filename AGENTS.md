@@ -9,5 +9,7 @@ When a task is finished, always commit the work and push it to `origin` on the c
 3. Never commit passwords, tokens, or Craft Anything's own records and pictures (they are listed in `.gitignore`).
 4. Commit with a short message that says what changed, then `git push`.
 5. Never force-push, rewrite published history or skip hooks. If a push is refused, report why instead.
-6. If `git` isn't on PATH, use the copy that comes with GitHub Desktop:
+6. The app runs on Windows, macOS and Linux. Anything system-specific lives in `src/platform.rs` (and the video helper's downloads in `src/helper.rs`); give every new feature a version for all three, and check that the Windows and Linux builds still compile.
+7. A release: raise `version` in `Cargo.toml`, push, then push a tag `v<version>`; the Release workflow builds every package and publishes them. See README.md.
+8. If `git` isn't on PATH on Windows, use the copy that comes with GitHub Desktop:
    `%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`.

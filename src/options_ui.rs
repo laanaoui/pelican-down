@@ -152,9 +152,9 @@ impl App {
             pick_row(ui, "Hold to force a download", 110.0, &mut o.force_key, &all);
         });
         card(ui, |ui| {
-            caption(ui, "Windows");
-            switch_row(ui, &mut o.run_at_startup, "Start with Windows");
-            switch_row(ui, &mut o.close_to_tray, "Run in the tray after close");
+            caption(ui, crate::platform::OS);
+            switch_row(ui, &mut o.run_at_startup, if cfg!(windows) { "Start with Windows" } else { "Start when I log in" });
+            switch_row(ui, &mut o.close_to_tray, if cfg!(windows) { "Run in the tray after close" } else { "Keep running in the Dock after close" });
             switch_row(ui, &mut o.clipboard, "Add addresses from the clipboard");
         });
     }
@@ -282,7 +282,7 @@ fn opt_conn(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
 
 fn opt_proxy(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
     card(ui, |ui| {
-        seg(ui, &mut o.proxy, &[(ProxyMode::None, "No proxy"), (ProxyMode::System, "Windows proxy"), (ProxyMode::Script, "Script"), (ProxyMode::Manual, "Manual")]);
+        seg(ui, &mut o.proxy, &[(ProxyMode::None, "No proxy"), (ProxyMode::System, "System proxy"), (ProxyMode::Script, "Script"), (ProxyMode::Manual, "Manual")]);
         match o.proxy {
             ProxyMode::None => {
                 quiet(ui, "PDM connects directly.");
@@ -291,8 +291,8 @@ fn opt_proxy(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
                 quiet(
                     ui,
                     match d.sys.get_or_insert_with(platform::system_proxy) {
-                        Some((h, p)) => format!("Windows uses {h}:{p}."),
-                        None => "Windows does not use a proxy now.".into(),
+                        Some((h, p)) => format!("{} uses {h}:{p}.", crate::platform::OS),
+                        None => format!("{} does not use a proxy now.", crate::platform::OS),
                     },
                 );
             }
@@ -309,7 +309,7 @@ fn opt_proxy(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
                 field(ui, "Not for sites", &mut o.proxy_skip);
                 switch_row(ui, &mut o.proxy_http, "Use for http");
                 switch_row(ui, &mut o.proxy_https, "Use for https");
-                if button(ui, "Copy the Windows proxy") {
+                if button(ui, "Copy the system proxy") {
                     if let Some((h, port)) = platform::system_proxy() {
                         o.proxy_host = h;
                         o.proxy_port = port;
@@ -319,7 +319,7 @@ fn opt_proxy(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
         }
     });
     card(ui, |ui| {
-        switch_row(ui, &mut o.proxy_retry, "If a browser download does not connect, try the Windows proxy");
+        switch_row(ui, &mut o.proxy_retry, "If a browser download does not connect, try the system proxy");
         switch_row(ui, &mut o.ftp_pasv, "Use FTP passive mode");
         quiet(ui, "FTP does not use the proxy.");
     });
@@ -346,7 +346,7 @@ fn opt_logins(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
                 d.row = None;
             }
         });
-        quiet(ui, if cfg!(windows) { "Windows encrypts these passwords for your account." } else { "PDM keeps these passwords until you exit." });
+        quiet(ui, if cfg!(windows) { "Windows encrypts these passwords for your account." } else if cfg!(target_os = "macos") { "PDM encrypts these passwords with a key in your Keychain." } else { "PDM encrypts these passwords with a key only your account can read." });
     });
 }
 
@@ -388,14 +388,14 @@ fn opt_sounds(ui: &mut Ui, o: &mut Options) {
                     std::thread::spawn(move || platform::sound(&f));
                 }
                 if button(ui, "Browse") {
-                    if let Some(f) = rfd::FileDialog::new().add_filter("Sounds", &["wav"]).pick_file() {
+                    if let Some(f) = rfd::FileDialog::new().add_filter("Sounds", if cfg!(windows) { &["wav"][..] } else { &["wav", "aiff", "aif", "mp3", "m4a", "ogg", "oga"][..] }).pick_file() {
                         *file = f.to_string_lossy().to_string();
                         *on = true;
                     }
                 }
             });
-            let name = file.rsplit('\\').next().unwrap_or("");
-            quiet(ui, if name.is_empty() { "Windows sound" } else { name });
+            let name = file.rsplit(['\\', '/']).next().unwrap_or("");
+            quiet(ui, if name.is_empty() { "System sound" } else { name });
         });
     }
 }

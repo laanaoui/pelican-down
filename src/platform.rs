@@ -1,10 +1,13 @@
-//! Windows-only helpers: password protection, tray, sounds, shutdown.
+//! What differs between Windows, macOS and Linux: password protection, tray, sounds,
+//! shutdown, start at login, the browser link, proxies and VPNs.
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 use std::process::Command;
 use std::sync::Mutex;
 
 pub const TITLE: &str = "Parallel Download Manager";
+/// The system's name, for labels.
+pub const OS: &str = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
 
 pub fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("PDM_HOME") {
@@ -63,9 +66,80 @@ pub fn crypt(data: &[u8], enc: bool) -> Option<Vec<u8>> {
         Some(v)
     }
 }
+/// A key of this person's own, in the macOS Keychain or a private file; a SHA-256 keystream
+/// with a random nonce, and a tag so a wrong key gives nothing.
 #[cfg(not(windows))]
-pub fn crypt(_: &[u8], _: bool) -> Option<Vec<u8>> {
-    None
+pub fn crypt(data: &[u8], enc: bool) -> Option<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let key = secret_key()?;
+    let stream = |nonce: &[u8], body: &[u8]| -> Vec<u8> {
+        body.chunks(32).enumerate().flat_map(|(i, c)| {
+            let k = Sha256::new().chain_update(&key).chain_update(nonce).chain_update((i as u64).to_le_bytes()).finalize();
+            c.iter().zip(k).map(|(a, b)| a ^ b).collect::<Vec<_>>()
+        }).collect()
+    };
+    let tag = |nonce: &[u8], body: &[u8]| Sha256::new().chain_update(b"tag").chain_update(&key).chain_update(nonce).chain_update(body).finalize()[..16].to_vec();
+    if enc {
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).ok()?;
+        let body = stream(&nonce, data);
+        Some([nonce.to_vec(), body.clone(), tag(&nonce, &body)].concat())
+    } else {
+        if data.len() < 32 {
+            return None;
+        }
+        let (nonce, rest) = data.split_at(16);
+        let (body, t) = rest.split_at(rest.len() - 16);
+        (tag(nonce, body) == t).then(|| stream(nonce, body))
+    }
+}
+#[cfg(not(windows))]
+fn secret_key() -> Option<Vec<u8>> {
+    static K: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+    let mut g = K.lock().unwrap();
+    if let Some(k) = &*g {
+        return Some(k.clone());
+    }
+    let fresh = || {
+        let mut b = [0u8; 32];
+        getrandom::fill(&mut b).ok().map(|_| hex(&b))
+    };
+    // the Keychain on a Mac (not for tests, which have a home of their own)
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("PDM_HOME").is_none() {
+        let get = || {
+            let o = Command::new("security").args(["find-generic-password", "-s", "ParallelDownloadManager", "-a", "passwords", "-w"]).output().ok()?;
+            let t = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            (o.status.success() && t.len() == 64).then_some(t)
+        };
+        let k = get().or_else(|| {
+            let k = fresh()?;
+            let ok = Command::new("security").args(["add-generic-password", "-U", "-s", "ParallelDownloadManager", "-a", "passwords", "-w", &k]).status().ok()?.success();
+            ok.then_some(k)
+        });
+        if let Some(k) = k {
+            *g = Some(unhex(&k));
+            return g.clone();
+        }
+    }
+    // elsewhere a file only this account can read
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let f = data_dir().join("key");
+    let t = std::fs::read_to_string(&f).ok().map(|t| t.trim().to_string()).filter(|t| t.len() == 64);
+    let k = match t {
+        Some(t) => t,
+        None => {
+            let k = fresh()?;
+            let _ = std::fs::create_dir_all(data_dir());
+            let mut o = std::fs::OpenOptions::new();
+            o.write(true).create(true).truncate(true).mode(0o600);
+            std::io::Write::write_all(&mut o.open(&f).ok()?, k.as_bytes()).ok()?;
+            let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
+            k
+        }
+    };
+    *g = Some(unhex(&k));
+    g.clone()
 }
 /// Never falls back to readable text: without protection the password isn't saved.
 pub fn protect(s: &str) -> String {
@@ -103,11 +177,28 @@ pub fn quiet(c: &mut Command) -> &mut Command {
     }
     c
 }
+/// The system's opener: Explorer, `open` on a Mac, `xdg-open` on Linux.
+fn opener() -> Command {
+    if cfg!(windows) {
+        Command::new("explorer")
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    }
+}
 pub fn open(p: &Path) {
-    let _ = Command::new("explorer").arg(p).spawn();
+    let _ = opener().arg(p).spawn();
 }
 pub fn open_with(p: &Path) {
-    let _ = quiet(Command::new("rundll32").arg("shell32.dll,OpenAs_RunDLL").arg(p)).spawn();
+    if cfg!(windows) {
+        let _ = quiet(Command::new("rundll32").arg("shell32.dll,OpenAs_RunDLL").arg(p)).spawn();
+    } else if cfg!(target_os = "macos") {
+        // Finder's choice of programs for it
+        let _ = Command::new("osascript").args(["-e", "on run a", "-e", "tell application \"Finder\" to open (POSIX file (item 1 of a) as alias) using (choose application)", "-e", "end run"]).arg(p).spawn();
+    } else {
+        let _ = Command::new("gio").arg("open").arg(p).spawn().or_else(|_| Command::new("xdg-open").arg(p).spawn());
+    }
 }
 pub fn reveal(p: &Path) {
     #[cfg(windows)]
@@ -115,14 +206,49 @@ pub fn reveal(p: &Path) {
         use std::os::windows::process::CommandExt;
         let _ = Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
     }
-    #[cfg(not(windows))]
-    open(p.parent().unwrap_or(p));
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg("-R").arg(p).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // file managers that can select it, else its folder
+        let uri = url::Url::from_file_path(p).map(|u| u.to_string()).unwrap_or_default();
+        let shown = Command::new("dbus-send")
+            .args(["--session", "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
+            .arg(format!("array:string:{uri}")).arg("string:")
+            .status().is_ok_and(|s| s.success());
+        if !shown {
+            open(p.parent().unwrap_or(p));
+        }
+    }
 }
+#[cfg(not(windows))]
+static SHUTDOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Turns the computer off in a minute, unless cancelled.
 pub fn shutdown() {
+    #[cfg(windows)]
     let _ = quiet(Command::new("shutdown").args(["/s", "/t", "60"])).spawn();
+    #[cfg(not(windows))]
+    {
+        use std::sync::atomic::Ordering;
+        let me = SHUTDOWN.fetch_add(1, Ordering::SeqCst) + 1;
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            if SHUTDOWN.load(Ordering::SeqCst) != me {
+                return;
+            }
+            if cfg!(target_os = "macos") {
+                let _ = Command::new("osascript").args(["-e", "tell application \"System Events\" to shut down"]).status();
+            } else if !Command::new("systemctl").arg("poweroff").status().is_ok_and(|s| s.success()) {
+                let _ = Command::new("shutdown").args(["-h", "now"]).status();
+            }
+        });
+    }
 }
 pub fn cancel_shutdown() {
+    #[cfg(windows)]
     let _ = quiet(Command::new("shutdown").arg("/a")).spawn();
+    #[cfg(not(windows))]
+    SHUTDOWN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 /// Dials until connected; `tries` 0 = keep trying.
 pub fn dial(entry: &str, user: &str, pass: &str, tries: u32, wait: u64) {
@@ -131,10 +257,25 @@ pub fn dial(entry: &str, user: &str, pass: &str, tries: u32, wait: u64) {
     }
     let mut n = 0;
     loop {
-        let mut c = Command::new("rasdial");
-        c.arg(entry);
-        if !user.is_empty() {
-            c.arg(user).arg(pass);
+        let mut c = if cfg!(windows) {
+            Command::new("rasdial")
+        } else if cfg!(target_os = "macos") {
+            Command::new("scutil")
+        } else {
+            Command::new("nmcli")
+        };
+        if cfg!(windows) {
+            c.arg(entry);
+            if !user.is_empty() {
+                c.arg(user).arg(pass);
+            }
+        } else if cfg!(target_os = "macos") {
+            c.args(["--nc", "start", entry]);
+            if !user.is_empty() {
+                c.args(["--user", user, "--password", pass]);
+            }
+        } else {
+            c.args(["connection", "up", "id", entry]);
         }
         n += 1;
         if quiet(&mut c).status().map(|s| s.success()).unwrap_or(true) || n == tries {
@@ -143,10 +284,19 @@ pub fn dial(entry: &str, user: &str, pass: &str, tries: u32, wait: u64) {
         std::thread::sleep(std::time::Duration::from_secs(wait.max(1)));
     }
 }
-/// Names of the dial-up and VPN entries in Windows.
+/// Names of the dial-up and VPN entries in the system's settings.
 pub fn dial_entries() -> Vec<String> {
     static E: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     E.get_or_init(|| {
+        if cfg!(target_os = "macos") {
+            // * 0 (Disconnected)  ID  PPP --> L2TP  "Office"  [PPP/L2TP]
+            let o = Command::new("scutil").args(["--nc", "list"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+            return o.lines().filter_map(|l| l.split('"').nth(1).map(String::from)).collect();
+        }
+        if !cfg!(windows) {
+            let o = Command::new("nmcli").args(["-t", "-f", "NAME,TYPE", "connection", "show"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+            return o.lines().filter_map(|l| l.rsplit_once(':')).filter(|(_, t)| t.contains("vpn") || t.contains("wireguard") || t.contains("gsm") || t.contains("pppoe")).map(|(n, _)| n.replace("\\:", ":")).collect();
+        }
         let p = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Network\Connections\Pbk\rasphone.pbk");
         let t = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
         t.lines().filter_map(|l| l.trim().strip_prefix('[')?.strip_suffix(']').map(String::from)).collect()
@@ -184,9 +334,59 @@ pub fn windows_proxy() -> WinProxy {
         WinProxy { server: take(c.lpszProxy), skip: take(c.lpszProxyBypass), script: take(c.lpszAutoConfigUrl) }
     }
 }
+/// The same from macOS' network settings, or Linux' proxy variables.
 #[cfg(not(windows))]
 pub fn windows_proxy() -> WinProxy {
-    WinProxy::default()
+    if let Ok(server) = std::env::var("PDM_SYSPROXY") {
+        return WinProxy { server, ..Default::default() };
+    }
+    let mut p = WinProxy::default();
+    if cfg!(target_os = "macos") {
+        let t = Command::new("scutil").arg("--proxy").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        let get = |k: &str| t.lines().find_map(|l| l.trim().strip_prefix(k)?.trim().strip_prefix(':').map(|v| v.trim().to_string())).unwrap_or_default();
+        let mut parts = vec![];
+        for (on, host, port, kind) in [("HTTPEnable", "HTTPProxy", "HTTPPort", "http"), ("HTTPSEnable", "HTTPSProxy", "HTTPSPort", "https"), ("SOCKSEnable", "SOCKSProxy", "SOCKSPort", "socks")] {
+            if get(on) == "1" && !get(host).is_empty() {
+                parts.push(format!("{kind}={}:{}", get(host), get(port)));
+            }
+        }
+        p.server = parts.join(";");
+        // ExceptionsList : <array> { 0 : *.local 1 : 169.254/16 }
+        let mut skip = vec![];
+        let mut inside = false;
+        for l in t.lines() {
+            let l = l.trim();
+            if l.starts_with("ExceptionsList") {
+                inside = true;
+            } else if inside && l == "}" {
+                inside = false;
+            } else if inside {
+                if let Some((_, v)) = l.split_once(" : ") {
+                    skip.push(v.trim().to_string());
+                }
+            }
+        }
+        if get("ExcludeSimpleHostnames") == "1" {
+            skip.push("<local>".into());
+        }
+        p.skip = skip.join(";");
+        if get("ProxyAutoConfigEnable") == "1" {
+            p.script = get("ProxyAutoConfigURLString");
+        }
+    } else {
+        let var = |k: &str| std::env::var(k).or_else(|_| std::env::var(k.to_uppercase())).unwrap_or_default();
+        let strip = |v: String| v.split("://").last().unwrap_or("").trim_end_matches('/').to_string();
+        let mut parts = vec![];
+        for (k, kind) in [("http_proxy", "http"), ("https_proxy", "https"), ("all_proxy", "socks")] {
+            let v = var(k);
+            if !v.is_empty() {
+                parts.push(format!("{kind}={}", strip(v)));
+            }
+        }
+        p.server = parts.join(";");
+        p.skip = var("no_proxy").replace(',', ";");
+    }
+    p
 }
 impl WinProxy {
     pub fn on(&self) -> bool {
@@ -268,22 +468,71 @@ pub fn script_proxy(_: &str, _: &str) -> Option<String> {
     None
 }
 pub fn hang_up() {
-    let _ = quiet(Command::new("rasdial").arg("/disconnect")).spawn();
+    if cfg!(windows) {
+        let _ = quiet(Command::new("rasdial").arg("/disconnect")).spawn();
+    } else if cfg!(target_os = "macos") {
+        for e in dial_entries() {
+            let _ = Command::new("scutil").args(["--nc", "stop", &e]).spawn();
+        }
+    } else {
+        for e in dial_entries() {
+            let _ = Command::new("nmcli").args(["connection", "down", "id", &e]).spawn();
+        }
+    }
 }
-/// The command that starts the program with Windows, if any.
+/// Where macOS and Linux keep the entry that starts it at login.
+#[cfg(not(windows))]
+fn login_item() -> PathBuf {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    if cfg!(target_os = "macos") {
+        home.join("Library/LaunchAgents/com.paralleldm.pdm.plist")
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or(home.join(".config")).join("autostart/pdm.desktop")
+    }
+}
+/// The command that starts the program at login, if any.
 pub fn startup() -> Option<String> {
-    let o = quiet(Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "ParallelDownloadManager"])).output().ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).to_string())
+    #[cfg(not(windows))]
+    return std::fs::read_to_string(login_item()).ok();
+    #[cfg(windows)]
+    {
+        let o = quiet(Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "ParallelDownloadManager"])).output().ok()?;
+        o.status.success().then(|| String::from_utf8_lossy(&o.stdout).to_string())
+    }
 }
 pub fn set_startup(exe: Option<&Path>) {
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    let mut c = Command::new("reg");
-    if let Some(exe) = exe {
-        c.args(["add", key, "/v", "ParallelDownloadManager", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" /tray", exe.display()));
-    } else {
-        c.args(["delete", key, "/v", "ParallelDownloadManager", "/f"]);
+    #[cfg(not(windows))]
+    {
+        let f = login_item();
+        match exe {
+            None => {
+                let _ = std::fs::remove_file(&f);
+            }
+            Some(exe) => {
+                let x = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+                let t = if cfg!(target_os = "macos") {
+                    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>com.paralleldm.pdm</string>\n<key>ProgramArguments</key><array><string>{}</string><string>/tray</string></array>\n<key>RunAtLoad</key><true/>\n</dict></plist>\n", x(&exe.to_string_lossy()))
+                } else {
+                    format!("[Desktop Entry]\nType=Application\nName={TITLE}\nExec=\"{}\" /tray\nIcon=pdm\nX-GNOME-Autostart-enabled=true\n", exe.display())
+                };
+                if let Some(d) = f.parent() {
+                    let _ = std::fs::create_dir_all(d);
+                }
+                let _ = std::fs::write(&f, t);
+            }
+        }
     }
-    let _ = quiet(&mut c).spawn();
+    #[cfg(windows)]
+    {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let mut c = Command::new("reg");
+        if let Some(exe) = exe {
+            c.args(["add", key, "/v", "ParallelDownloadManager", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\" /tray", exe.display()));
+        } else {
+            c.args(["delete", key, "/v", "ParallelDownloadManager", "/f"]);
+        }
+        let _ = quiet(&mut c).spawn();
+    }
 }
 /// Tells Windows the file came from the internet, so its own safety checks apply.
 pub fn mark_from_web(p: &Path) {
@@ -292,6 +541,12 @@ pub fn mark_from_web(p: &Path) {
         let mut s = p.as_os_str().to_owned();
         s.push(":Zone.Identifier");
         let _ = std::fs::write(s, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    // Gatekeeper's mark, as browsers set it
+    #[cfg(target_os = "macos")]
+    {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let _ = Command::new("xattr").args(["-w", "com.apple.quarantine", &format!("0081;{t:08x};PDM;")]).arg(p).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
     }
     let _ = p;
 }
@@ -308,6 +563,18 @@ pub fn sound(file: &str) {
             MessageBeep(0x40);
         } else {
             PlaySoundW(wide(file).as_ptr(), std::ptr::null_mut(), SND_FILENAME | SND_NODEFAULT);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let f = if file.is_empty() { "/System/Library/Sounds/Glass.aiff" } else { file };
+        let _ = Command::new("afplay").arg(f).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let f = if file.is_empty() { "/usr/share/sounds/freedesktop/stereo/complete.oga" } else { file };
+        if Command::new("paplay").arg(f).spawn().is_err() && Command::new("pw-play").arg(f).spawn().is_err() {
+            let _ = Command::new("aplay").arg("-q").arg(f).spawn();
         }
     }
     let _ = file;
@@ -335,7 +602,15 @@ pub fn show(_: bool) {}
 pub fn close_other_copies() {
     let me = std::process::id();
     if let Some(n) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())) {
+        #[cfg(windows)]
         let _ = quiet(&mut Command::new("taskkill")).args(["/F", "/IM", &n, "/FI", &format!("PID ne {me}")]).status();
+        #[cfg(not(windows))]
+        {
+            let o = Command::new("pgrep").args(["-x", &n]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+            for pid in o.split_whitespace().filter(|p| *p != me.to_string()) {
+                let _ = Command::new("kill").arg(pid).status();
+            }
+        }
     }
 }
 /// Starts this program beside the clock, without the pipes a browser gave us.
@@ -356,7 +631,8 @@ pub fn start_hidden() {
 /// The id Chromium browsers give an unpacked add-on in this folder.
 pub fn addon_id(dir: &Path) -> String {
     use sha2::Digest;
-    let b: Vec<u8> = dir.to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
+    // Windows hashes the path as UTF-16, the others as UTF-8
+    let b: Vec<u8> = if cfg!(windows) { dir.to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect() } else { dir.to_string_lossy().as_bytes().to_vec() };
     sha2::Sha256::digest(b)[..16].iter().flat_map(|x| [x >> 4, x & 15]).map(|x| (b'a' + x) as char).collect()
 }
 /// Lets the add-on in this folder (and only that) start the program.
@@ -376,10 +652,29 @@ pub fn register_host(dir: &Path) {
     if std::fs::write(&file, j.to_string()).is_err() {
         return;
     }
+    #[cfg(windows)]
     for b in [r"Google\Chrome", r"Microsoft\Edge", "Chromium"] {
         let key = format!(r"HKCU\Software\{b}\NativeMessagingHosts\{name}");
         let _ = quiet(Command::new("reg").args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file)).spawn();
     }
+    // elsewhere each browser reads a copy in its own folder
+    #[cfg(not(windows))]
+    for d in host_dirs() {
+        if d.parent().is_some_and(|p| p.is_dir()) && std::fs::create_dir_all(&d).is_ok() {
+            let _ = std::fs::write(d.join(format!("{name}.json")), j.to_string());
+        }
+    }
+}
+/// The folders Chromium browsers look in for native messaging hosts.
+#[cfg(not(windows))]
+fn host_dirs() -> Vec<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let (base, names): (PathBuf, &[&str]) = if cfg!(target_os = "macos") {
+        (home.join("Library/Application Support"), &["Google/Chrome", "Microsoft Edge", "Chromium", "BraveSoftware/Brave-Browser", "Vivaldi"])
+    } else {
+        (std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or(home.join(".config")), &["google-chrome", "microsoft-edge", "chromium", "BraveSoftware/Brave-Browser", "vivaldi"])
+    };
+    names.iter().map(|n| base.join(n).join("NativeMessagingHosts")).collect()
 }
 /// Points the browser entry at `new` when it starts the program file `old`.
 pub fn move_host(old: &Path, new: &Path) {
@@ -398,6 +693,11 @@ pub fn unregister_host(exe: &Path) {
         return;
     }
     let Some(name) = j["name"].as_str() else { return };
+    #[cfg(not(windows))]
+    for d in host_dirs() {
+        let _ = std::fs::remove_file(d.join(format!("{name}.json")));
+    }
+    #[cfg(windows)]
     for b in [r"Google\Chrome", r"Microsoft\Edge", "Chromium"] {
         let _ = quiet(Command::new("reg").args(["delete", &format!(r"HKCU\Software\{b}\NativeMessagingHosts\{name}"), "/f"])).status();
     }
@@ -406,7 +706,15 @@ pub fn unregister_host(exe: &Path) {
 /// Opens the add-ons page of a browser ("chrome" or "msedge").
 pub fn extensions_page(browser: &str) {
     let page = if browser == "chrome" { "chrome://extensions/" } else { "edge://extensions/" };
+    #[cfg(windows)]
     let _ = quiet(&mut Command::new("cmd")).args(["/C", "start", "", browser, page]).status();
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").args(["-a", if browser == "chrome" { "Google Chrome" } else { "Microsoft Edge" }, page]).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let progs: &[&str] = if browser == "chrome" { &["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"] } else { &["microsoft-edge", "microsoft-edge-stable"] };
+        let _ = progs.iter().find(|p| Command::new(p).arg(page).spawn().is_ok());
+    }
 }
 #[cfg(windows)]
 pub struct Tray(#[allow(dead_code)] tray_icon::TrayIcon);

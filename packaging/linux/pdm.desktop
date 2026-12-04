@@ -3,6 +3,7 @@ Type=Application
 Name=Parallel Download Manager
 GenericName=Download Manager
 Comment=Download files in parallel parts
+Keywords=download;downloader;manager;video;queue;resume;
 Exec=pdm %U
 Icon=pdm
 Terminal=false

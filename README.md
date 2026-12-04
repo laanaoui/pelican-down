@@ -1,0 +1,91 @@
+# Parallel Download Manager (PDM)
+
+A fast, simple download manager for **Windows, macOS and Linux**. PDM splits each file into parallel parts, resumes broken downloads, and takes downloads straight from your browser.
+
+## Features
+
+- **Parallel parts**: up to 8 connections per file (you can change this), with resume after a break or a restart.
+- **Browser add-on** for Chrome, Edge and other Chromium browsers: takes the file types you choose, with cookies and the page address, and adds a "Download with PDM" right-click entry.
+- **Video bar**: a small bar over videos on web pages lets you pick a quality and save it. A video helper (yt-dlp, ffmpeg and Deno) installs and updates itself from its makers, and each file is checked against its published checksum.
+- **Queues and schedules**, categories with their own folders, a speed limit, and a daily data limit.
+- **HTTP, HTTPS and FTP**, proxies (system, manual or a configuration script), sign-ins per site, and dial-up/VPN connections.
+- **Simple and Advanced views**, **Auto / Light / Dark theme**, and adjustable text size.
+- Sounds when a download finishes or fails, shut down when downloads are done, and start at login.
+- Saved passwords are encrypted: with Windows' own protection, with a key in the macOS Keychain, or with a private key file on Linux.
+
+## Download
+
+Get the latest release from the [Releases page](https://github.com/myominnoo/idm-myo/releases/latest).
+
+| System | File | Notes |
+|---|---|---|
+| Windows 10/11 (64-bit) | `PDM-Setup-<version>-x64.exe` | Installs for you only; no administrator needed. |
+| | `pdm-<version>-windows-x64.msi` | For managed installs. |
+| | `pdm-<version>-windows-x64-portable.zip` | Runs from any folder; settings stay beside it. |
+| macOS 11 or later (Apple silicon and Intel) | `pdm-<version>-macos-universal.dmg` | Drag PDM to Applications. |
+| Linux x86_64 | `pdm-<version>-linux-x86_64.AppImage` | Any recent distribution: make it executable, then run it. |
+| | `.deb` / `.rpm` | Debian, Ubuntu, Mint / Fedora, openSUSE, RHEL. |
+| | `.tar.gz` | A plain `usr/` tree. |
+
+### Opening it the first time
+
+- **macOS**: the app isn't notarized by Apple yet, so the first time, right-click (or Control-click) PDM in Applications and choose **Open**, then **Open** again. If macOS still refuses, open **System Settings > Privacy & Security** and press **Open Anyway**.
+- **Windows**: if SmartScreen warns about an unknown publisher, press **More info**, then **Run anyway**.
+- **Linux (AppImage)**: `chmod +x pdm-*.AppImage && ./pdm-*.AppImage`. The `.deb` and `.rpm` add PDM to your app menu.
+
+## Set up the browser add-on
+
+1. In PDM, open **Settings > General > Browser add-on > Set up**.
+2. Press **Chrome** or **Edge** to open the browser's extensions page, and turn on **Developer mode**.
+3. Press **Load unpacked** and paste the folder PDM copied for you.
+
+PDM registers its browser link for Chrome, Edge, Chromium, Brave and Vivaldi on every system.
+
+## The video helper
+
+Videos from YouTube and similar sites need the video helper. Turn on **Install and update automatically** in Settings, or press **Install now**. PDM downloads the right versions for your system:
+
+| | yt-dlp | ffmpeg | Deno |
+|---|---|---|---|
+| Windows | yt-dlp.exe | yt-dlp's FFmpeg builds | Deno (x64) |
+| macOS | yt-dlp_macos | martin-riedl.de builds (Apple silicon or Intel) | Deno (Apple silicon or Intel) |
+| Linux | yt-dlp_linux (x86_64 or arm64) | yt-dlp's FFmpeg builds | Deno (x86_64 or arm64) |
+
+Save only the videos that you have permission to save.
+
+## Differences between systems
+
+| Feature | Windows | macOS | Linux |
+|---|---|---|---|
+| Close button | Hides to the tray (optional) | Keeps running in the Dock (optional) | Keeps running, minimized (optional) |
+| Start at login | Registry Run entry | Login item (LaunchAgent) | `~/.config/autostart` |
+| System proxy | Windows settings, including scripts | Network settings (no configuration scripts) | `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` |
+| Dial-up / VPN | Windows connections | Network settings VPNs (`scutil`) | NetworkManager VPNs (`nmcli`) |
+| Sounds | `.wav` | `.wav`, `.aiff`, `.mp3`, `.m4a` | `.wav`, `.ogg`, `.oga` (PulseAudio/PipeWire) |
+
+Settings and downloads lists live in `%APPDATA%\ParallelDownloadManager` (Windows), `~/Library/Application Support/ParallelDownloadManager` (macOS) or `~/.local/share/pdm` (Linux). A `portable.txt` file beside the program keeps them in a `PDMData` folder next to it instead.
+
+## Build from source
+
+You need [Rust](https://rustup.rs) (stable).
+
+```sh
+cargo build --release      # the program: target/release/pdm
+cargo test                 # the tests
+```
+
+On Linux, install the build packages first (Ubuntu: `libgtk-3-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev`).
+
+### Packages
+
+| System | Command | Needs |
+|---|---|---|
+| Windows | `packaging/windows/package.ps1 -Arch x64` | WiX |
+| macOS | `bash packaging/macos/package.sh --arch universal` | Xcode command line tools |
+| Linux | `bash packaging/linux/package.sh` | nfpm (deb, rpm); appimagetool is fetched |
+
+Packages are written to `dist/`. From a Mac you can also cross-build the Windows program (`mingw-w64`) and the Linux programs (`zig` with `cargo-zigbuild`); `PDM_ARCH` and `PDM_BIN` let the Linux packager wrap such a program.
+
+### Releases
+
+Raise `version` in `Cargo.toml`, push, then push a matching tag (for example `git tag v1.0.2 && git push origin v1.0.2`). The Release workflow builds every package on Windows, macOS and Linux and publishes them on the Releases page.

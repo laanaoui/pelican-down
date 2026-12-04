@@ -15,11 +15,31 @@ struct Part {
     url: &'static str,
     sums: &'static str,
 }
-const PARTS: [Part; 3] = [
-    Part { exe: "yt-dlp", url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", sums: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS" },
-    Part { exe: "deno", url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip", sums: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum" },
-    Part { exe: "ffmpeg", url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip", sums: "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256" },
-];
+/// `sums` of "" = the checksum sits beside the file the address leads to, as `<file>.sha256`.
+macro_rules! parts {
+    ($yt:literal, $deno:literal, $ff:literal, $ffsums:expr) => {
+        [
+            Part { exe: "yt-dlp", url: concat!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/", $yt), sums: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS" },
+            Part { exe: "deno", url: concat!("https://github.com/denoland/deno/releases/latest/download/", $deno), sums: concat!("https://github.com/denoland/deno/releases/latest/download/", $deno, ".sha256sum") },
+            Part { exe: "ffmpeg", url: $ff, sums: $ffsums },
+        ]
+    };
+}
+#[cfg(windows)]
+const PARTS: [Part; 3] = parts!("yt-dlp.exe", "deno-x86_64-pc-windows-msvc.zip", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256");
+// yt-dlp_macos runs on both kinds of Mac; ffmpeg comes from a builder that publishes checksums
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PARTS: [Part; 3] = parts!("yt-dlp_macos", "deno-aarch64-apple-darwin.zip", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/snapshot/ffmpeg.zip", "");
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const PARTS: [Part; 3] = parts!("yt-dlp_macos", "deno-x86_64-apple-darwin.zip", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/snapshot/ffmpeg.zip", "");
+#[cfg(all(unix, not(target_os = "macos"), target_arch = "aarch64"))]
+const PARTS: [Part; 3] = parts!("yt-dlp_linux_aarch64", "deno-aarch64-unknown-linux-gnu.zip", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linuxarm64-gpl.tar.xz", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256");
+#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "aarch64")))]
+const PARTS: [Part; 3] = parts!("yt-dlp_linux", "deno-x86_64-unknown-linux-gnu.zip", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz", "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256");
+/// The program's file name here: `yt-dlp.exe` on Windows, `yt-dlp` elsewhere.
+fn exe(n: &str) -> String {
+    if cfg!(windows) { format!("{n}.exe") } else { n.to_string() }
+}
 static BUSY: AtomicBool = AtomicBool::new(false);
 /// What is happening, and the last thing that went wrong.
 static NOTE: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
@@ -52,7 +72,7 @@ fn own() -> PathBuf {
 
 /// Fetches what is missing, in the background; true while that runs.
 pub fn install(e: &Arc<Engine>) -> bool {
-    if e.demo || !cfg!(windows) || !e.opts().helper_auto {
+    if e.demo || !e.opts().helper_auto {
         return busy();
     }
     if BUSY.swap(true, Ordering::SeqCst) {
@@ -94,7 +114,7 @@ pub fn watch(e: &Arc<Engine>) {
     });
 }
 fn due() -> bool {
-    let f = own().join("yt-dlp.exe");
+    let f = own().join(exe("yt-dlp"));
     let checked = std::fs::metadata(own().join("checked")).and_then(|m| m.modified()).ok();
     f.is_file() && checked.and_then(|t| t.elapsed().ok()).is_none_or(|t| t > Duration::from_secs(24 * 3600))
 }
@@ -103,12 +123,12 @@ fn work(o: &Options, say: &dyn Fn(String)) -> Result<(), String> {
     let dir = own();
     std::fs::create_dir_all(&dir).map_err(|e| format!("PDM cannot make the folder for the video helper. {e}"))?;
     for p in &PARTS {
-        let mine = dir.join(format!("{}.exe", p.exe));
+        let mine = dir.join(exe(p.exe));
         let update = p.exe == "yt-dlp" && mine.is_file() && due();
         if video::find(p.exe).is_some() && !update {
             continue;
         }
-        let want = published(&c, p)?;
+        let (url, want) = published(&c, p)?;
         if update {
             let _ = std::fs::write(dir.join("checked"), "");
             if std::fs::read(&mine).is_ok_and(|b| hex(&sha2::Sha256::digest(&b)) == want) {
@@ -119,7 +139,7 @@ fn work(o: &Options, say: &dyn Fn(String)) -> Result<(), String> {
         let tmp = dir.join(format!("new-{}", p.exe));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-        let r = fetch(&c, p, &want, &tmp, say).and_then(|f| put(&f, &mine));
+        let r = fetch(&c, p, &url, &want, &tmp, say).and_then(|f| put(&f, &mine));
         let _ = std::fs::remove_dir_all(&tmp);
         r.map_err(|m| format!("{}: {m}", p.exe))?;
         if p.exe == "yt-dlp" {
@@ -140,16 +160,32 @@ fn checksum(list: &str, file: &str) -> Option<String> {
     let only = all.next().filter(|_| all.next().is_none());
     named.or(only)
 }
-fn published(c: &reqwest::blocking::Client, p: &Part) -> Result<String, String> {
+/// The address to fetch and the checksum it must have.
+fn published(c: &reqwest::blocking::Client, p: &Part) -> Result<(String, String), String> {
+    let bad = |e: reqwest::Error| {
+        let why = std::error::Error::source(&e).map(|s| format!(" ({s})")).unwrap_or_default();
+        format!("{}: {}{why}", p.exe, e.without_url())
+    };
+    // a "latest" address leads to one fixed build; its checksum is beside it
+    let (url, sums) = if p.sums.is_empty() {
+        let r = c.head(p.url).send().and_then(|r| r.error_for_status()).map_err(bad)?;
+        let u = r.url().to_string();
+        (u.clone(), format!("{u}.sha256"))
+    } else {
+        (p.url.to_string(), p.sums.to_string())
+    };
     let mut t = String::new();
-    let r = c.get(p.sums).send().and_then(|r| r.error_for_status()).map_err(|e| format!("{}: {}", p.exe, e.without_url()))?;
+    let r = c.get(&sums).send().and_then(|r| r.error_for_status()).map_err(bad)?;
     r.take(1 << 20).read_to_string(&mut t).map_err(|e| e.to_string())?;
-    checksum(&t, p.url.rsplit('/').next().unwrap_or("")).ok_or(format!("{} has no checksum.", p.exe))
+    let sum = checksum(&t, url.rsplit('/').next().unwrap_or("")).ok_or(format!("{} has no checksum.", p.exe))?;
+    Ok((url, sum))
 }
-fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &dyn Fn(String)) -> Result<PathBuf, String> {
-    let zip = p.url.ends_with(".zip");
-    let file = tmp.join(if zip { "pack.zip".to_string() } else { format!("{}.exe", p.exe) });
-    let mut r = c.get(p.url).send().and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
+fn fetch(c: &reqwest::blocking::Client, p: &Part, url: &str, want: &str, tmp: &Path, say: &dyn Fn(String)) -> Result<PathBuf, String> {
+    let zip = url.ends_with(".zip");
+    let txz = url.ends_with(".tar.xz");
+    let file = tmp.join(if zip { "pack.zip".to_string() } else if txz { "pack.tar.xz".to_string() } else { exe(p.exe) });
+    // big files: the whole download may take longer than one request is allowed
+    let mut r = c.get(url).timeout(Duration::from_secs(3600)).send().and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
     let size = r.content_length().unwrap_or(0);
     let mut f = std::fs::File::create(&file).map_err(|e| e.to_string())?;
     let mut sum = sha2::Sha256::new();
@@ -171,20 +207,48 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, want: &str, tmp: &Path, say: &
     if hex(&sum.finalize()) != want {
         return Err("The checksum is not correct. PDM deleted the file.".into());
     }
-    if !zip {
-        return Ok(file);
+    let name = exe(p.exe);
+    let found = if !zip && !txz {
+        file
+    } else {
+        let out = tmp.join("out");
+        std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+        if !unpack(&file, &out, &name, zip) {
+            return Err("PDM cannot unpack the file.".into());
+        }
+        look(&out, &name, 4).ok_or("The program is not in the package.")?
+    };
+    runnable(&found)?;
+    Ok(found)
+}
+/// Takes the one program out of a package with the system's own unpacker.
+fn unpack(file: &Path, out: &Path, name: &str, zip: bool) -> bool {
+    let run = |c: &mut Command| platform::quiet(c).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    if cfg!(windows) {
+        // by its full path
+        let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\tar.exe");
+        return run(Command::new(tar).arg("-xf").arg(file).arg("-C").arg(out).args(["--include", &format!("*{name}")]));
     }
-    // Windows' own unpacker, by its full path; only the one program is taken out
-    let name = format!("{}.exe", p.exe);
-    let out = tmp.join("out");
-    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\tar.exe");
-    let mut t = Command::new(tar);
-    platform::quiet(&mut t).arg("-xf").arg(&file).arg("-C").arg(&out).args(["--include", &format!("*{name}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if !t.status().map_err(|e| e.to_string())?.success() {
-        return Err("PDM cannot unpack the file.".into());
+    // macOS' tar reads zip and xz; GNU tar on Linux reads xz but not zip
+    if cfg!(target_os = "macos") || !zip {
+        return run(Command::new("/usr/bin/tar").arg("-xf").arg(file).arg("-C").arg(out))
+            || run(Command::new("tar").arg("-xf").arg(file).arg("-C").arg(out));
     }
-    look(&out, &name, 4).ok_or("The program is not in the package.".into())
+    run(Command::new("unzip").arg("-oq").arg(file).arg("-d").arg(out))
+        || run(Command::new("bsdtar").arg("-xf").arg(file).arg("-C").arg(out))
+        || run(Command::new("python3").args(["-I", "-m", "zipfile", "-e"]).arg(file).arg(out))
+}
+/// Lets the program run: executable, and on a Mac not held back as a download.
+fn runnable(f: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("xattr").args(["-d", "com.apple.quarantine"]).arg(f).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let _ = f;
+    Ok(())
 }
 fn look(d: &Path, name: &str, deep: u32) -> Option<PathBuf> {
     let f = d.join(name);
@@ -219,5 +283,21 @@ mod tests {
         assert_eq!(checksum(&list, "y.zip"), Some("b".repeat(64)));
         assert_eq!(checksum(&list, "exe"), None);
         assert_eq!(checksum(&format!("Algorithm : SHA256\nHash : {b}\nPath : C:\\a\\z.zip"), "z.zip"), Some("b".repeat(64)));
+    }
+    /// Fetches the real helper for this computer into a scratch folder
+    /// (network; run with `cargo test -- --ignored live_install`).
+    #[test]
+    #[ignore]
+    fn live_install() {
+        let d = std::env::temp_dir().join(format!("pdm-helper-{}", std::process::id()));
+        std::env::set_var("PDM_HOME", &d);
+        std::env::set_var("PATH", "/usr/bin:/bin");
+        super::work(&Default::default(), &|_| {}).unwrap();
+        for p in &super::PARTS {
+            let f = d.join("tools").join(super::exe(p.exe));
+            let ok = std::process::Command::new(&f).arg(if p.exe == "ffmpeg" { "-version" } else { "--version" }).output().unwrap();
+            assert!(ok.status.success(), "{} does not run", p.exe);
+        }
+        let _ = std::fs::remove_dir_all(d);
     }
 }

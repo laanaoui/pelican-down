@@ -116,6 +116,9 @@ fn end(c: &mut Child) {
     if cfg!(windows) {
         let mut k = Command::new("taskkill");
         let _ = platform::quiet(&mut k).args(["/T", "/F", "/PID", &c.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    } else {
+        // its ffmpeg and the like
+        let _ = Command::new("pkill").args(["-KILL", "-P", &c.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
     let _ = c.kill();
     let _ = c.wait();

@@ -76,7 +76,7 @@ fn main() -> eframe::Result {
     #[allow(unused_mut)]
     let mut opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
     let e2 = e.clone();
-    eframe::run_native("parallel-download-manager", opts, Box::new(move |cc| {
+    eframe::run_native("pdm", opts, Box::new(move |cc| {
         let mut a = ui::App::new(cc, e2, shot, &screen);
         a.hide_first = tray && !demo;
         Ok(Box::new(a))

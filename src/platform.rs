@@ -367,6 +367,15 @@ pub fn register_host(dir: &Path) {
         let _ = quiet(Command::new("reg").args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file)).spawn();
     }
 }
+/// Points the browser entry at `new` when it starts the program file `old`.
+pub fn move_host(old: &Path, new: &Path) {
+    let file = data_dir().join("native-host.json");
+    let Some(mut j) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return };
+    if j["path"].as_str().map(Path::new) == Some(old) {
+        j["path"] = serde_json::json!(new);
+        let _ = std::fs::write(&file, j.to_string());
+    }
+}
 /// Takes the browser entry away again, when it starts this program file.
 pub fn unregister_host(exe: &Path) {
     let file = data_dir().join("native-host.json");

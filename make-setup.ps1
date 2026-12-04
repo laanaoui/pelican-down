@@ -3,5 +3,5 @@
 cargo build --release
 if ($LASTEXITCODE -eq 0) {
     New-Item -ItemType Directory -Force installer | Out-Null
-    Copy-Item target\release\parallel-download-manager.exe installer\PDM-Setup.exe -Force
+    Copy-Item target\release\pdm.exe installer\PDM-Setup.exe -Force
 }

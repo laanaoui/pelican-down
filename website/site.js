@@ -48,6 +48,22 @@
     a.target = "_blank";
     a.rel = "noopener";
   });
+  // the moon shows in dark, the sun in light; the choice is remembered
+  const root = document.documentElement, toggle = document.getElementById("theme"), tint = document.querySelector('meta[name="theme-color"]');
+  const show = t => {
+    root.dataset.theme = t;
+    const next = t === "dark" ? "light" : "dark";
+    toggle.setAttribute("aria-label", `Switch to ${next} theme`);
+    toggle.title = `Switch to ${next} theme`;
+    tint.content = t === "dark" ? "#111216" : "#f6f5f1";
+  };
+  show(root.dataset.theme || "dark");
+  toggle.addEventListener("click", () => {
+    const t = root.dataset.theme === "dark" ? "light" : "dark";
+    show(t);
+    try { localStorage.setItem("theme", t); } catch (e) {}
+  });
+
   const copy = document.getElementById("copy");
   copy.addEventListener("click", () => {
     navigator.clipboard.writeText(here).then(() => {

@@ -62,9 +62,10 @@ fn main() -> eframe::Result {
     let (px, w, h) = platform::icon();
     let mut vp = egui::ViewportBuilder::default()
         .with_title(if demo { "Pelican Down (check)" } else { platform::TITLE })
-        .with_inner_size(if demo && !matches!(screen.as_str(), "" | "simple" | "wide") { [900.0, 620.0] } else if demo && screen.is_empty() { [800.0, 440.0] } else { [1120.0, 680.0] })
-        .with_min_inner_size([520.0, 320.0])
+        .with_inner_size(if demo && !matches!(screen.as_str(), "" | "simple" | "wide") { [900.0, 620.0] } else if demo && screen.is_empty() { [800.0, 440.0] } else { [1280.0, 720.0] })
+        .with_min_inner_size([560.0, 340.0])
         .with_icon(egui::IconData { rgba: px, width: w, height: h });
+    vp = platform::own_title_bar(vp);
     if demo {
         vp = vp.with_active(false);
         #[cfg(windows)]

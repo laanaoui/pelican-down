@@ -6,6 +6,20 @@ use std::process::Command;
 use std::sync::Mutex;
 
 pub const TITLE: &str = "Pelican Down";
+/// The main window's title bar is Pelican Down's own top bar. Windows and Linux: no system
+/// frame, so the bar carries its own minimise, maximise and close buttons. macOS: the content
+/// runs under a hidden title bar and the system's traffic lights stay at the top left.
+pub fn own_title_bar(vp: eframe::egui::ViewportBuilder) -> eframe::egui::ViewportBuilder {
+    if cfg!(target_os = "macos") {
+        vp.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false)
+    } else {
+        vp.with_decorations(false).with_transparent(false)
+    }
+}
+/// Whether the top bar draws the window buttons and the window's resize edges itself.
+pub const OWN_WINDOW_BUTTONS: bool = !cfg!(target_os = "macos");
+/// Room left at the start of the top bar for the system's window buttons (macOS traffic lights).
+pub const BAR_INSET: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
 /// The system's name, for labels.
 pub const OS: &str = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
 
@@ -618,8 +632,27 @@ pub fn show(visible: bool) {
         }
     }
 }
+/// macOS and Linux have no window handle to reach from here, so the main window's context is
+/// kept and asked instead: out of the Dock or taskbar and to the front, or into it.
 #[cfg(not(windows))]
-pub fn show(_: bool) {}
+static WINDOW: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLock::new();
+pub fn remember_window(_ctx: &eframe::egui::Context) {
+    #[cfg(not(windows))]
+    let _ = WINDOW.set(_ctx.clone());
+}
+#[cfg(not(windows))]
+pub fn show(visible: bool) {
+    use eframe::egui::ViewportCommand as V;
+    if let Some(c) = WINDOW.get() {
+        if visible {
+            c.send_viewport_cmd(V::Minimized(false));
+            c.send_viewport_cmd(V::Focus);
+        } else {
+            c.send_viewport_cmd(V::Minimized(true));
+        }
+        c.request_repaint();
+    }
+}
 
 /// Ends copies of this program that came before there was a way to ask them.
 pub fn close_other_copies() {

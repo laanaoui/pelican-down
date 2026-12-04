@@ -17,42 +17,125 @@ fn pick(ui: &mut Ui, t: &str) -> bool {
 }
 
 impl App {
+    /// The title bar: the mark and menus, the quick actions, the switches and the window buttons.
+    /// Its empty parts move the window; a double-click maximises it.
     pub fn top(&mut self, ui: &mut Ui) {
         let p = pal(ui);
+        let ctx = ui.ctx().clone();
+        let grip = ui.interact(ui.max_rect(), ui.id().with("grip"), Sense::click_and_drag());
+        let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        if grip.drag_started_by(PointerButton::Primary) {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if grip.double_clicked() {
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));
+        }
         let wide = ui.available_width();
         ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
+            ui.add_space(12.0 + platform::BAR_INSET);
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
-            ui.label(strong("Pelican Down", 14.0));
+            if wide > 720.0 {
+                ui.label(strong("Pelican Down", 14.0));
+            }
             ui.add_space(2.0);
             self.menus(ui);
-            if wide > 660.0 {
-                let (r, _) = ui.allocate_exact_size(vec2(9.0, ui.available_height()), Sense::hover());
-                ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0_f32, p.line));
-                ui.label(RichText::new(self.title()).color(p.quiet));
-            }
+            let (r, _) = ui.allocate_exact_size(vec2(9.0, 22.0), Sense::hover());
+            ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0_f32, p.line));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(10.0);
+                if platform::OWN_WINDOW_BUTTONS {
+                    let gap = ui.spacing().item_spacing.x;
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    if look::window_button(ui, "Close", "Close", true).clicked() {
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    let (g, t) = if max { ("Restore", "Restore") } else { ("Max", "Maximise") };
+                    if look::window_button(ui, g, t, false).clicked() {
+                        ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));
+                    }
+                    if look::window_button(ui, "Min", "Minimise", false).clicked() {
+                        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                    }
+                    ui.spacing_mut().item_spacing.x = gap;
+                    ui.add_space(4.0);
+                } else {
+                    ui.add_space(10.0);
+                }
                 if look::icon_button(ui, "Settings", "Settings", true).clicked() {
                     self.act(Act::Options);
                 }
                 self.update_chip(ui);
-                // right to left: the theme sits just before Settings, then Simple/Advanced
-                let mut t = self.opts.theme;
-                if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
-                    self.opts.theme = t;
-                    self.save_opts();
-                    self.set_look(ui.ctx());
+                // right to left: the theme sits just before Settings, then Simple/Advanced, then Limit
+                if wide > 900.0 {
+                    let mut t = self.opts.theme;
+                    if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
+                        self.opts.theme = t;
+                        self.save_opts();
+                        self.set_look(ui.ctx());
+                    }
                 }
-                if look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
+                if wide > 700.0 && look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
                     self.save_opts();
                 }
-                if wide > 560.0 {
+                if wide > 960.0 {
                     self.limit_chip(ui);
                 }
+                ui.add_space(6.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.quick(ui));
             });
         });
+    }
+    /// Windows and Linux: with no system frame, the window's edges resize it and a thin line
+    /// marks them. Drawn after everything else so the edges win over what lies beneath.
+    pub fn edges(&self, ctx: &Context) {
+        if !platform::OWN_WINDOW_BUTTONS || self.shot.is_some() {
+            return;
+        }
+        let (max, full) = ctx.input(|i| (i.viewport().maximized.unwrap_or(false), i.viewport().fullscreen.unwrap_or(false)));
+        if max || full {
+            return;
+        }
+        let s = ctx.screen_rect();
+        let p = look::of(ctx.style().visuals.dark_mode);
+        ctx.layer_painter(LayerId::new(Order::Foreground, Id::new("window-edge"))).rect_stroke(s, 0.0, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
+        let Some(at) = ctx.input(|i| i.pointer.hover_pos()) else { return };
+        let k = 5.0;
+        let (l, r, t, b) = (at.x - s.left() < k, s.right() - at.x < k, at.y - s.top() < k, s.bottom() - at.y < k);
+        use eframe::egui::viewport::ResizeDirection as D;
+        let (dir, cur) = match (l, r, t, b) {
+            (true, _, true, _) => (D::NorthWest, CursorIcon::ResizeNorthWest),
+            (_, true, true, _) => (D::NorthEast, CursorIcon::ResizeNorthEast),
+            (true, _, _, true) => (D::SouthWest, CursorIcon::ResizeSouthWest),
+            (_, true, _, true) => (D::SouthEast, CursorIcon::ResizeSouthEast),
+            (true, ..) => (D::West, CursorIcon::ResizeWest),
+            (_, true, ..) => (D::East, CursorIcon::ResizeEast),
+            (_, _, true, _) => (D::North, CursorIcon::ResizeNorth),
+            (.., true) => (D::South, CursorIcon::ResizeSouth),
+            _ => return,
+        };
+        ctx.set_cursor_icon(cur);
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+        }
+    }
+    /// Add download, Add batch, Get site files and Schedule, with their words when they fit.
+    fn quick(&mut self, ui: &mut Ui) {
+        let all = [("Add", "Add download", Act::Add), ("Batch", "Add batch", Act::Batch), ("Site", "Get site files", Act::Grabber), ("Schedule", "Schedule", Act::Scheduler)];
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let need: f32 = all.iter().map(|a| look::action_width(ui, a.1, true) + 2.0).sum();
+        let words = ui.available_width() >= need;
+        let mut act = None;
+        for (icon, t, a) in all {
+            if ui.available_width() < 30.0 {
+                break;
+            }
+            if look::action(ui, icon, t, words).clicked() {
+                act = Some(a);
+            }
+        }
+        if let Some(a) = act {
+            self.act(a);
+        }
     }
     /// "Update to 1.2.0" when a newer version is out; its progress while it installs.
     fn update_chip(&mut self, ui: &mut Ui) {
@@ -236,11 +319,6 @@ impl App {
         });
         let low = ui.available_height() - 44.0;
         ScrollArea::vertical().id_salt("side").max_height(low).auto_shrink([false, false]).show(ui, |ui| {
-            for (icon, t, a) in [("Add", "Add download", Act::Add), ("Batch", "Add batch", Act::Batch), ("Site", "Get site files", Act::Grabber), ("Schedule", "Schedule", Act::Scheduler)] {
-                if look::nav(ui, icon, t, false, false).clicked() {
-                    self.act(a);
-                }
-            }
             let head = |ui: &mut Ui, t: &str| {
                 ui.add_space(8.0);
                 if wide {

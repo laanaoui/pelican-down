@@ -329,6 +329,40 @@ pub fn tool(ui: &mut Ui, icon: &str, t: &str, on: bool, small: bool) -> Response
     ui.painter().galley(pos2(r.left() + 29.0, r.center().y - g.size().y / 2.0), g, ink);
     resp
 }
+/// How wide a title-bar action is with its word (`words`) or with only its icon.
+pub fn action_width(ui: &Ui, t: &str, words: bool) -> f32 {
+    if words { ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(12.5), Color32::WHITE).size().x + 38.0 } else { 30.0 }
+}
+/// A flat action in the title bar: an icon and, when there is room, its word.
+pub fn action(ui: &mut Ui, icon: &str, t: &str, words: bool) -> Response {
+    let p = pal(ui);
+    let (r, resp) = ui.allocate_exact_size(vec2(action_width(ui, t, words), 28.0), Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 7.0, p.hover);
+    }
+    focus_ring(ui, &resp, r, 7.0);
+    glyph(ui.painter(), pos2(r.left() + 15.0, r.center().y), icon, p.ink);
+    if !words {
+        return resp.on_hover_text(t);
+    }
+    let g = ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(12.5), p.ink);
+    ui.painter().galley(pos2(r.left() + 29.0, r.center().y - g.size().y / 2.0), g, p.ink);
+    resp
+}
+/// Minimise, maximise or close, at the right end of the title bar (Windows and Linux).
+pub fn window_button(ui: &mut Ui, icon: &str, tip: &str, close: bool) -> Response {
+    let p = pal(ui);
+    let h = ui.available_height();
+    let (r, resp) = ui.allocate_exact_size(vec2(44.0, h), Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tip));
+    let hot = resp.hovered();
+    if hot {
+        ui.painter().rect_filled(r, 0.0, if close { Color32::from_rgb(0xc4, 0x2b, 0x1c) } else { p.hover });
+    }
+    glyph(ui.painter(), r.center(), icon, if hot && close { Color32::WHITE } else { p.ink });
+    resp.on_hover_text(tip)
+}
 pub fn bar(ui: &mut Ui, part: f32, on: bool) {
     let p = pal(ui);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
@@ -480,6 +514,12 @@ pub fn glyph(p: &Painter, c: Pos2, name: &str, ink: Color32) {
         "Close" => {
             pen(&[(-4.0, -4.0), (4.0, 4.0)]);
             pen(&[(4.0, -4.0), (-4.0, 4.0)]);
+        }
+        "Min" => pen(&[(-5.0, 0.0), (5.0, 0.0)]),
+        "Max" => boxy(-4.5, -4.5, 4.5, 4.5, 0.5),
+        "Restore" => {
+            boxy(-4.5, -2.5, 2.5, 4.5, 0.5);
+            pen(&[(-2.5, -2.5), (-2.5, -4.5), (4.5, -4.5), (4.5, 2.5), (2.5, 2.5)]);
         }
         "Up" => {
             pen(&[(0.0, 5.5), (0.0, -5.5)]);

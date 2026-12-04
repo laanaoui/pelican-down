@@ -54,6 +54,9 @@ impl App {
         let opts = e.opts();
         look::theme(&cc.egui_ctx, if shot.is_none() { opts.theme } else { 1 }, opts.font);
         *e.ctx.lock().unwrap() = Some(cc.egui_ctx.clone());
+        if shot.is_none() {
+            platform::remember_window(&cc.egui_ctx);
+        }
         #[cfg(windows)]
         let tray = if shot.is_none() {
             let e2 = e.clone();
@@ -742,6 +745,7 @@ impl eframe::App for App {
             self.composer(ui);
         });
         self.show_dialogs(ctx);
+        self.edges(ctx);
         if self.opts.drop_target && !self.embed {
             self.drop_window(ctx);
         }

@@ -21,3 +21,6 @@
 /questions.json
 /usage.json
 /assets.json
+
+# Mac Finder files
+.DS_Store

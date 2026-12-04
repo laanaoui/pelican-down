@@ -1,6 +1,6 @@
 [package]
 name = "pelican-down"
-version = "1.0.2"
+version = "1.1.0"
 edition = "2021"
 description = "Pelican Down: a fast download manager for Windows, macOS and Linux that splits each file into parallel parts, with a Chrome/Edge add-on and a video helper."
 repository = "https://github.com/myominnoo/pdm"

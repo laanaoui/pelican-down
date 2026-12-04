@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pelican Down: a fast download manager for Windows, macOS and Linux</title>
+  <meta name="description" content="Pelican Down splits each file into parallel parts, resumes broken downloads, takes downloads from your browser and saves videos. Free, native, built in Rust.">
+  <meta property="og:title" content="Pelican Down">
+  <meta property="og:description" content="A fast download manager for Windows, macOS and Linux. Part of the Pelican Suite.">
+  <meta property="og:image" content="assets/pelican-down.png">
+  <meta name="theme-color" content="#111216">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="28" height="28"> Pelican Suite</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="#suite">Suite</a>
+      <a href="https://github.com/myominnoo/pdm">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="copy">
+        <h1>Every download.<br>Many <span class="accent">parts</span>.</h1>
+        <p class="lead">Pelican Down splits each file into parallel parts, picks up where a broken download stopped, takes downloads straight from your browser and saves the videos you have permission to keep. A native app for Windows, macOS and Linux, built in Rust and free to use.</p>
+        <div class="actions">
+          <a class="btn primary" id="get" href="https://github.com/myominnoo/pdm/releases/latest">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg>
+            <span id="get-label">Download Pelican Down</span>
+          </a>
+          <a class="btn" href="https://github.com/myominnoo/pdm">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 13.5c-3 .9-3-1.5-4.2-1.8M10 15v-2.3c0-.7.1-1.1-.4-1.6 2-.2 4-1 4-4.4a3.4 3.4 0 0 0-.9-2.4 3.2 3.2 0 0 0-.1-2.3s-.7-.2-2.4.9a8.2 8.2 0 0 0-4.3 0C4.3 1.8 3.6 2 3.6 2a3.2 3.2 0 0 0-.1 2.3 3.4 3.4 0 0 0-.9 2.4c0 3.4 2 4.2 4 4.4-.5.5-.5 1-.4 1.6V15"/></svg>
+            Browse on GitHub
+          </a>
+        </div>
+        <p class="meta" id="get-meta">For Windows, macOS and Linux</p>
+        <a class="small-link" href="#download">All downloads (other systems)</a>
+        <p class="note"><b>Coming soon:</b> Pelican Launcher installs every Pelican app and keeps them all up to date. Each app also has its own installers.</p>
+      </div>
+      <div class="art">
+        <img class="hero-icon" src="assets/pelican-down.png" alt="Pelican Down icon: an engraved pelican on a blue tile" width="384" height="384">
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <h2>What it does</h2>
+      <div class="grid">
+        <article class="card"><h3>Parallel parts</h3><p>Up to eight connections per file, more if you like. Each part fills in at once, so big files arrive sooner.</p></article>
+        <article class="card"><h3>Resume anything</h3><p>A dropped connection, a closed lid or a restart: downloads carry on from where they stopped.</p></article>
+        <article class="card"><h3>From your browser</h3><p>The add-on for Chrome, Edge, Brave and other Chromium browsers hands downloads over with their cookies and page.</p></article>
+        <article class="card"><h3>Videos</h3><p>A small bar over a video lists every quality. The video helper installs and updates itself, checked against its makers' checksums.</p></article>
+        <article class="card"><h3>Queues and schedules</h3><p>Group downloads, start and stop them at set times, set a speed limit or a daily data limit.</p></article>
+        <article class="card"><h3>Your way</h3><p>Simple or Advanced view, Auto, Light or Dark theme, categories with their own folders, proxies, sign-ins and VPNs.</p></article>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <h2>Download</h2>
+      <p class="sub">The latest release, <span id="version">from GitHub</span>.</p>
+      <div class="table">
+        <div class="row head"><span>System</span><span>File</span><span>Notes</span></div>
+        <div class="row" data-os="windows"><span>Windows 10 and 11</span><a data-asset="setup" href="https://github.com/myominnoo/pdm/releases/latest">Setup (.exe)</a><span>For you only, no administrator needed</span></div>
+        <div class="row" data-os="windows"><span></span><a data-asset="msi" href="https://github.com/myominnoo/pdm/releases/latest">Installer (.msi)</a><span>For managed installs</span></div>
+        <div class="row" data-os="windows"><span></span><a data-asset="portable" href="https://github.com/myominnoo/pdm/releases/latest">Portable (.zip)</a><span>Runs from any folder</span></div>
+        <div class="row" data-os="mac"><span>macOS 11 or later</span><a data-asset="dmg" href="https://github.com/myominnoo/pdm/releases/latest">Disk image (.dmg)</a><span>Apple silicon and Intel</span></div>
+        <div class="row" data-os="linux"><span>Linux x86_64</span><a data-asset="appimage" href="https://github.com/myominnoo/pdm/releases/latest">AppImage</a><span>Any recent distribution</span></div>
+        <div class="row" data-os="linux"><span></span><a data-asset="deb" href="https://github.com/myominnoo/pdm/releases/latest">.deb</a><span>Debian, Ubuntu, Mint</span></div>
+        <div class="row" data-os="linux"><span></span><a data-asset="rpm" href="https://github.com/myominnoo/pdm/releases/latest">.rpm</a><span>Fedora, openSUSE, RHEL</span></div>
+      </div>
+      <details class="first">
+        <summary>Opening it the first time</summary>
+        <p><b>macOS:</b> the app isn't notarized yet. Right-click Pelican Down in Applications, choose Open, then Open again.</p>
+        <p><b>Windows:</b> if SmartScreen warns about an unknown publisher, press More info, then Run anyway.</p>
+        <p><b>Linux:</b> make the AppImage executable, then run it. The .deb and .rpm add it to your app menu.</p>
+      </details>
+    </section>
+
+    <section id="suite" class="section">
+      <h2>The Pelican Suite</h2>
+      <p class="sub">Four apps, one look. Pelican Down is the first; the others are on the way.</p>
+      <div class="suite">
+        <figure><img src="assets/pelican-launcher.png" alt="" width="160" height="160"><figcaption>Pelican Launcher<small>Soon</small></figcaption></figure>
+        <figure><img src="assets/pelican-down.png" alt="" width="160" height="160"><figcaption>Pelican Down<small class="ready">Available</small></figcaption></figure>
+        <figure><img src="assets/pelican-stats.png" alt="" width="160" height="160"><figcaption>Pelican Stats<small>Soon</small></figcaption></figure>
+        <figure><img src="assets/pelican-field.png" alt="" width="160" height="160"><figcaption>Pelican Field<small>Soon</small></figcaption></figure>
+      </div>
+    </section>
+
+    <section class="section share">
+      <div class="share-row" role="group" aria-label="Share">
+        <span>Share</span>
+        <button type="button" id="copy">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
+          <span>Copy link</span>
+        </button>
+        <a data-share="x" href="#">X</a>
+        <a data-share="reddit" href="#">Reddit</a>
+        <a data-share="bluesky" href="#">Bluesky</a>
+        <a data-share="linkedin" href="#">LinkedIn</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Pelican Down is free software. Save only what you have permission to save.</span>
+    <a href="https://github.com/myominnoo/pdm/releases">Releases</a>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>

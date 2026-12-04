@@ -27,11 +27,14 @@
   $("p").onchange = () => chrome.storage.local.set({ paused: $("p").checked });
   const list = tab ? await ask({ cmd: "media", tab: tab.id }) : [];
   if (!list || !list.length) return;
-  const icon = document.querySelector("header svg");
+  const icon = document.getElementById("get");
   const part = (tag, text, cls = "") => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
   $("m").replaceChildren(...list.map(x => {
     const b = document.createElement("button");
-    b.append(icon.cloneNode(true), part("b", x.h ? x.h + "p" : x.kind + " file"));
+    const g = icon.cloneNode(true);
+    g.removeAttribute("id");
+    g.hidden = false;
+    b.append(g, part("b", x.h ? x.h + "p" : x.kind + " file"));
     if (x.only) b.append(part("span", "No sound", "tag"));
     if (x.h) b.append(part("i", x.kind));
     if (x.size) b.append(part("i", (x.size / 1048576).toFixed(1) + " MB"));

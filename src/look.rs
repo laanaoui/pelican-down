@@ -386,16 +386,17 @@ pub fn table(ui: &mut Ui, id: &str, h: f32, cols: &[(&str, f32)], n: usize, sel:
     dbl
 }
 
-/// The program's mark: three lines above a tray.
-pub fn mark(p: &Painter, r: Rect, pal: &Pal) {
-    let k = r.width() / 32.0;
-    let at = |x: f32, y: f32| r.min + vec2(x, y) * k;
-    p.rect_filled(r, 7.0 * k, pal.accent);
-    let st = Stroke::new(3.6 * k, pal.on_accent);
-    for (x, b) in [(9.0, 15.0), (16.0, 19.0), (23.0, 15.0)] {
-        p.line_segment([at(x, 7.0), at(x, b)], st);
-    }
-    p.line_segment([at(6.5, 24.5), at(25.5, 24.5)], st);
+/// The program's mark: the Pelican Down app icon, loaded once per window.
+pub fn mark(p: &Painter, r: Rect, _pal: &Pal) {
+    let ctx = p.ctx();
+    let id = Id::new("pelican-down-mark");
+    let tex = ctx.data(|d| d.get_temp::<TextureHandle>(id)).unwrap_or_else(|| {
+        let (px, w, h) = crate::platform::icon();
+        let t = ctx.load_texture("pelican-down-mark", ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), TextureOptions::LINEAR);
+        ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+        t
+    });
+    p.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 }
 
 /// Simple line icons, 16 points, one weight, one colour. All drawn here.

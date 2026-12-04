@@ -14,6 +14,17 @@ When a task is finished, always commit the work and push it to `origin` on the c
 8. If `git` isn't on PATH on Windows, use the copy that comes with GitHub Desktop:
    `%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`.
 
+## Reference projects
+
+Saved for future reference; read them for the Pelican Suite's look, website and launcher plans
+(they are local copies, read-only):
+
+- Craft Anything: `/Users/myominnoo/Documents/References/craft-anything-main`
+- ArtCraft Launcher: `/Users/myominnoo/Documents/References/craft-launcher-main`
+
+The website in `website/` follows their site's style: dark page, large display headline with one
+accent word, square buttons with uppercase mono labels, saturated rounded app tiles.
+
 ## Pelican Suite identity
 
 - The product family is **Pelican Suite**: **Pelican Launcher**, **Pelican Down**, **Pelican Stats**, and **Pelican Field**.

@@ -642,6 +642,7 @@ pub(super) fn write_addon(d: &Path) -> std::io::Result<()> {
         ("icon32.png", include_bytes!("../browser-addon/icon32.png")),
         ("icon48.png", include_bytes!("../browser-addon/icon48.png")),
         ("icon128.png", include_bytes!("../browser-addon/icon128.png")),
+        ("icon256.png", include_bytes!("../browser-addon/icon256.png")),
     ] {
         std::fs::write(d.join(n), b)?;
     }

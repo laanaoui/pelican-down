@@ -28,6 +28,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
 .go { height: 26px; gap: 8px; padding: 0 9px 0 3px; font-weight: 600; white-space: nowrap }
 .tile { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: var(--on) }
 .tile svg { width: 14px; height: 14px; stroke-width: 1.8 }
+.logo { display: block; flex: none; width: 22px; height: 22px; border-radius: 6px }
 .small { width: 26px; height: 26px; justify-content: center; color: var(--soft) }
 .small:hover { color: var(--ink) }
 .mini .go span:not(.tile), .mini .help { display: none }
@@ -72,11 +73,19 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   const dark = () => theme ?? matchMedia("(prefers-color-scheme: dark)").matches;
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
   const ICONS = {
-    get: "M8 2v7.5M4.2 2v5M11.8 2v5M2.5 13.5h11",
+    get: "M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10",
     help: "M6 6.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.4M8 11.7v.1M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8",
     close: "M4 4l8 8M12 4l-8 8",
     text: "M3 4.5h10M3 8h10M3 11.5h6",
   };
+  // the app's own icon, from the add-on's files
+  function logo() {
+    const i = document.createElement("img");
+    i.className = "logo";
+    i.alt = "";
+    i.src = chrome.runtime.getURL("icon48.png");
+    return i;
+  }
   function icon(name) {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
     s.setAttribute("viewBox", "0 0 16 16");
@@ -139,7 +148,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     put("display: block !important }");
     root = host.attachShadow({ mode: "closed" });
     root.adoptedStyleSheets = [where, css()];
-    go = button("go", "", e => toggle(!open, e.detail === 0), el("span", "tile", icon("get")), el("span", "", sound(v) ? "Download this sound" : "Download this video"));
+    go = button("go", "", e => toggle(!open, e.detail === 0), logo(), el("span", "", sound(v) ? "Download this sound" : "Download this video"));
     go.setAttribute("aria-label", sound(v) ? "Download this sound" : "Download this video");
     go.setAttribute("aria-haspopup", "menu");
     go.setAttribute("aria-expanded", "false");

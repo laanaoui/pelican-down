@@ -37,14 +37,15 @@ impl App {
                 if look::icon_button(ui, "Settings", "Settings", true).clicked() {
                     self.act(Act::Options);
                 }
-                if look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
-                    self.save_opts();
-                }
+                // right to left: the theme sits just before Settings, then Simple/Advanced
                 let mut t = self.opts.theme;
                 if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
                     self.opts.theme = t;
                     self.save_opts();
                     self.set_look(ui.ctx());
+                }
+                if look::seg(ui, &mut self.opts.simple, &[(true, "Simple"), (false, "Advanced")]) {
+                    self.save_opts();
                 }
                 if wide > 560.0 {
                     self.limit_chip(ui);

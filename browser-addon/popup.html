@@ -19,6 +19,7 @@
   h2 { font-size: 12px; font-weight: 600; margin: 14px 0 6px; color: var(--soft) }
   svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
   .tile svg { width: 18px; height: 18px; stroke-width: 1.8 }
+  .logo { display: block; flex: none; width: 32px; height: 32px; border-radius: 8px }
   button { font: inherit; color: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); padding: 6px 12px; transition: background-color .08s }
   button:hover { background: var(--hover) }
   button:active { background: var(--sel) }
@@ -42,7 +43,8 @@
   @media (prefers-reduced-motion: reduce) { button { transition: none } }
 </style>
 <header>
-  <span class="tile"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7.5M4.2 2v5M11.8 2v5M2.5 13.5h11"/></svg></span>
+  <img class="logo" src="icon48.png" alt="" width="32" height="32">
+  <svg id="get" hidden viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg>
   <div><h1>Pelican Down</h1><p id="s" role="status">Checking...</p></div>
 </header>
 <main>

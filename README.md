@@ -1,11 +1,11 @@
-# Parallel Download Manager (PDM)
+# Pelican Down
 
-A fast, simple download manager for **Windows, macOS and Linux**. PDM splits each file into parallel parts, resumes broken downloads, and takes downloads straight from your browser.
+A fast, simple download manager for **Windows, macOS and Linux**. Pelican Down splits each file into parallel parts, resumes broken downloads, and takes downloads straight from your browser.
 
 ## Features
 
 - **Parallel parts**: up to 8 connections per file (you can change this), with resume after a break or a restart.
-- **Browser add-on** for Chrome, Edge and other Chromium browsers: takes the file types you choose, with cookies and the page address, and adds a "Download with PDM" right-click entry.
+- **Browser add-on** for Chrome, Edge and other Chromium browsers: takes the file types you choose, with cookies and the page address, and adds a "Download with Pelican Down" right-click entry.
 - **Video bar**: a small bar over videos on web pages lets you pick a quality and save it. A video helper (yt-dlp, ffmpeg and Deno) installs and updates itself from its makers, and each file is checked against its published checksum.
 - **Queues and schedules**, categories with their own folders, a speed limit, and a daily data limit.
 - **HTTP, HTTPS and FTP**, proxies (system, manual or a configuration script), sign-ins per site, and dial-up/VPN connections.
@@ -15,35 +15,35 @@ A fast, simple download manager for **Windows, macOS and Linux**. PDM splits eac
 
 ## Download
 
-Get the latest release from the [Releases page](https://github.com/myominnoo/idm-myo/releases/latest).
+Get the latest release from the [Releases page](https://github.com/myominnoo/pdm/releases/latest).
 
 | System | File | Notes |
 |---|---|---|
-| Windows 10/11 (64-bit) | `PDM-Setup-<version>-x64.exe` | Installs for you only; no administrator needed. |
-| | `pdm-<version>-windows-x64.msi` | For managed installs. |
-| | `pdm-<version>-windows-x64-portable.zip` | Runs from any folder; settings stay beside it. |
-| macOS 11 or later (Apple silicon and Intel) | `pdm-<version>-macos-universal.dmg` | Drag PDM to Applications. |
-| Linux x86_64 | `pdm-<version>-linux-x86_64.AppImage` | Any recent distribution: make it executable, then run it. |
+| Windows 10/11 (64-bit) | `pelican-down-setup-<version>-x64.exe` | Installs for you only; no administrator needed. |
+| | `pelican-down-<version>-windows-x64.msi` | For managed installs. |
+| | `pelican-down-<version>-windows-x64-portable.zip` | Runs from any folder; settings stay beside it. |
+| macOS 11 or later (Apple silicon and Intel) | `pelican-down-<version>-macos-universal.dmg` | Drag Pelican Down to Applications. |
+| Linux x86_64 | `pelican-down-<version>-linux-x86_64.AppImage` | Any recent distribution: make it executable, then run it. |
 | | `.deb` / `.rpm` | Debian, Ubuntu, Mint / Fedora, openSUSE, RHEL. |
 | | `.tar.gz` | A plain `usr/` tree. |
 
 ### Opening it the first time
 
-- **macOS**: the app isn't notarized by Apple yet, so the first time, right-click (or Control-click) PDM in Applications and choose **Open**, then **Open** again. If macOS still refuses, open **System Settings > Privacy & Security** and press **Open Anyway**.
+- **macOS**: the app isn't notarized by Apple yet, so the first time, right-click (or Control-click) Pelican Down in Applications and choose **Open**, then **Open** again. If macOS still refuses, open **System Settings > Privacy & Security** and press **Open Anyway**.
 - **Windows**: if SmartScreen warns about an unknown publisher, press **More info**, then **Run anyway**.
-- **Linux (AppImage)**: `chmod +x pdm-*.AppImage && ./pdm-*.AppImage`. The `.deb` and `.rpm` add PDM to your app menu.
+- **Linux (AppImage)**: `chmod +x pelican-down-*.AppImage && ./pelican-down-*.AppImage`. The `.deb` and `.rpm` add Pelican Down to your app menu.
 
 ## Set up the browser add-on
 
-1. In PDM, open **Settings > General > Browser add-on > Set up**.
+1. In Pelican Down, open **Settings > General > Browser add-on > Set up**.
 2. Press **Chrome** or **Edge** to open the browser's extensions page, and turn on **Developer mode**.
-3. Press **Load unpacked** and paste the folder PDM copied for you.
+3. Press **Load unpacked** and paste the folder Pelican Down copied for you.
 
-PDM registers its browser link for Chrome, Edge, Chromium, Brave and Vivaldi on every system.
+Pelican Down registers its browser link for Chrome, Edge, Chromium, Brave and Vivaldi on every system.
 
 ## The video helper
 
-Videos from YouTube and similar sites need the video helper. Turn on **Install and update automatically** in Settings, or press **Install now**. PDM downloads the right versions for your system:
+Videos from YouTube and similar sites need the video helper. Turn on **Install and update automatically** in Settings, or press **Install now**. Pelican Down downloads the right versions for your system:
 
 | | yt-dlp | ffmpeg | Deno |
 |---|---|---|---|
@@ -63,14 +63,14 @@ Save only the videos that you have permission to save.
 | Dial-up / VPN | Windows connections | Network settings VPNs (`scutil`) | NetworkManager VPNs (`nmcli`) |
 | Sounds | `.wav` | `.wav`, `.aiff`, `.mp3`, `.m4a` | `.wav`, `.ogg`, `.oga` (PulseAudio/PipeWire) |
 
-Settings and downloads lists live in `%APPDATA%\ParallelDownloadManager` (Windows), `~/Library/Application Support/ParallelDownloadManager` (macOS) or `~/.local/share/pdm` (Linux). A `portable.txt` file beside the program keeps them in a `PDMData` folder next to it instead.
+Settings and download lists live in `%APPDATA%\PelicanDown` (Windows), `~/Library/Application Support/Pelican Down` (macOS) or `~/.local/share/pelican-down` (Linux). Existing installations continue to use their previous data folder. A `portable.txt` file beside the program keeps them in a `PelicanDownData` folder next to it instead.
 
 ## Build from source
 
 You need [Rust](https://rustup.rs) (stable).
 
 ```sh
-cargo build --release      # the program: target/release/pdm
+cargo build --release      # the program: target/release/pelican-down
 cargo test                 # the tests
 ```
 
@@ -84,7 +84,7 @@ On Linux, install the build packages first (Ubuntu: `libgtk-3-dev libxkbcommon-d
 | macOS | `bash packaging/macos/package.sh --arch universal` | Xcode command line tools |
 | Linux | `bash packaging/linux/package.sh` | nfpm (deb, rpm); appimagetool is fetched |
 
-Packages are written to `dist/`. From a Mac you can also cross-build the Windows program (`mingw-w64`) and the Linux programs (`zig` with `cargo-zigbuild`); `PDM_ARCH` and `PDM_BIN` let the Linux packager wrap such a program.
+Packages are written to `dist/`. From a Mac you can also cross-build the Windows program (`mingw-w64`) and the Linux programs (`zig` with `cargo-zigbuild`); `PELICAN_DOWN_ARCH` and `PELICAN_DOWN_BIN` let the Linux packager wrap such a program.
 
 ### Releases
 

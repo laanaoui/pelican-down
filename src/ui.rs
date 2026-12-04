@@ -185,7 +185,7 @@ impl App {
                 self.open(Kind::links(crate::grabber::find_links(&t)));
             }
             Act::Grabber => self.open(Kind::grab(GrabProject::default(), None)),
-            Act::Tell => self.open(Kind::Note("Give the installer to your friend. PDM sends nothing.".into())),
+            Act::Tell => self.open(Kind::Note("Give the installer to your friend. Pelican Down sends nothing.".into())),
         }
     }
     pub fn resume(&mut self, id: u64) {
@@ -504,7 +504,7 @@ impl App {
                             x.auto_name = false;
                         }
                     } else {
-                        self.open(Kind::Note("PDM cannot move the file.".into()));
+                        self.open(Kind::Note("Pelican Down cannot move the file.".into()));
                     }
                 }
             }
@@ -594,7 +594,7 @@ impl App {
         }
         drop(s);
         if let Err(e) = std::fs::write(p, t) {
-            self.open(Kind::Note(format!("PDM cannot save the list. {e}")));
+            self.open(Kind::Note(format!("Pelican Down cannot save the list. {e}")));
         }
     }
     pub fn import(&mut self) {

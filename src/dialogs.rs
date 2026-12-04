@@ -424,7 +424,7 @@ impl App {
             Kind::Find => ("Find", 400.0, 110.0),
             Kind::Speed(_) => ("Speed limit", 340.0, 120.0),
             Kind::Delete(..) => ("Delete", 420.0, 140.0),
-            Kind::Note(_) => ("PDM", 420.0, 150.0),
+            Kind::Note(_) => ("Pelican Down", 420.0, 150.0),
             Kind::Addon => ("Browser add-on", 580.0, 480.0),
             Kind::About => ("About", 380.0, 150.0),
         };
@@ -593,7 +593,7 @@ impl App {
             Kind::About => {
                 ui.label(strong(platform::TITLE, 15.0));
                 quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
-                quiet(ui, "PDM is an independent program.");
+                quiet(ui, "Pelican Down is an independent program.");
                 foot(ui, |ui| !primary(ui, true, "OK"))
             }
         }
@@ -642,7 +642,7 @@ impl App {
                 }
             });
             ui.label("4. Reload your web page.");
-            quiet(ui, "The add-on starts PDM when PDM is closed.");
+            quiet(ui, "The add-on starts Pelican Down when Pelican Down is closed.");
         });
         let (doing, wrong) = crate::helper::note();
         let ready = crate::helper::complete();
@@ -676,7 +676,7 @@ impl App {
             quiet(ui, "Save only the videos that you have permission to save.");
         });
         if let Err(e) = res {
-            self.open(Kind::Note(format!("PDM cannot make the folder. {e}")));
+            self.open(Kind::Note(format!("Pelican Down cannot make the folder. {e}")));
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
         foot(ui, |ui| !primary(ui, true, "Close"))

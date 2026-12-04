@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Build and package Parallel Download Manager for Windows.
+  Build and package Pelican Down for Windows.
 
 .DESCRIPTION
   Writes to dist\ (or $env:DIST):
-    pdm-<version>-windows-<arch>.msi           per-user installer with a setup wizard (WiX v5)
-    pdm-<version>-windows-<arch>-portable.zip  pdm.exe + portable.txt
-    PDM-Setup-<version>-<arch>.exe             the program's own one-file setup
+    pelican-down-<version>-windows-<arch>.msi           per-user installer with a setup wizard (WiX v5)
+    pelican-down-<version>-windows-<arch>-portable.zip  pelican-down.exe + portable.txt
+    pelican-down-setup-<version>-<arch>.exe             the program's own one-file setup
 
   Needs Rust (MSVC toolchain) and, for the MSI, WiX v5:
     dotnet tool install --global wix --version 5.0.2
@@ -35,7 +35,7 @@ function Invoke-Native([string] $What, [scriptblock] $Block) {
 }
 
 # The version lives in Cargo.toml's [package] section.
-$Version = $env:PDM_VERSION
+$Version = $env:PELICAN_DOWN_VERSION
 if (-not $Version) {
   $m = Select-String -Path (Join-Path $Root 'Cargo.toml') -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
   $Version = $m.Matches[0].Groups[1].Value
@@ -45,7 +45,7 @@ if (-not $Target) { $Target = @{ x64 = 'x86_64-pc-windows-msvc'; x86 = 'i686-pc-
 $Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root 'dist' }
 $TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-Write-Output "Parallel Download Manager $Version for Windows $Arch ($Target)"
+Write-Output "Pelican Down $Version for Windows $Arch ($Target)"
 
 if (-not $SkipBuild) {
   # Static C runtime: no Visual C++ redistributable needed.
@@ -53,7 +53,7 @@ if (-not $SkipBuild) {
   [Environment]::SetEnvironmentVariable($flagVar, '-C target-feature=+crt-static')
   Invoke-Native "cargo build ($Target)" { cargo build --release --locked --target $Target }
 }
-$Exe = Join-Path $TargetDir "$Target\release\pdm.exe"
+$Exe = Join-Path $TargetDir "$Target\release\pelican-down.exe"
 if (-not (Test-Path $Exe)) { throw "missing $Exe; build first" }
 
 # The exe must match -Arch and be a GUI program (PE subsystem 2), so no console window opens.
@@ -62,8 +62,8 @@ $pe = [BitConverter]::ToInt32($bytes, 0x3C)
 $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
 $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 0x5C)
 $want = @{ x64 = 0x8664; x86 = 0x14C; arm64 = 0xAA64 }[$Arch]
-if ($machine -ne $want) { throw ("pdm.exe is for machine 0x{0:X}, expected 0x{1:X}" -f $machine, $want) }
-if ($subsystem -ne 2) { throw "pdm.exe has PE subsystem $subsystem, expected 2 (Windows GUI)" }
+if ($machine -ne $want) { throw ("pelican-down.exe is for machine 0x{0:X}, expected 0x{1:X}" -f $machine, $want) }
+if ($subsystem -ne 2) { throw "pelican-down.exe has PE subsystem $subsystem, expected 2 (Windows GUI)" }
 
 $Stage = Join-Path $TargetDir "windows-package\$Arch"
 Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
@@ -78,10 +78,10 @@ function Sign-File([string] $Path) {
     & $tool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $env:WINDOWS_CERT_PFX /p $env:WINDOWS_CERT_PASSWORD $Path
   }
 }
-Sign-File (Join-Path $Stage 'pdm.exe')
+Sign-File (Join-Path $Stage 'pelican-down.exe')
 
 # An .ico made of the add-on's PNG pictures (PNG-in-ICO, as the program's own setup does).
-$Ico = Join-Path $Stage 'pdm.ico'
+$Ico = Join-Path $Stage 'pelican-down.ico'
 $pngs = 16, 32, 48, 128, 256 | ForEach-Object { , [IO.File]::ReadAllBytes((Join-Path $Root "browser-addon\icon$_.png")) }
 $sizes = 16, 32, 48, 128, 0  # 0 means 256 in an .ico
 $ms = New-Object IO.MemoryStream
@@ -97,10 +97,10 @@ foreach ($p in $pngs) { $w.Write($p) }
 $w.Flush(); [IO.File]::WriteAllBytes($Ico, $ms.ToArray()); $w.Dispose()
 
 # ---- MSI ----
-$Msi = Join-Path $Dist "pdm-$Version-windows-$Arch.msi"
+$Msi = Join-Path $Dist "pelican-down-$Version-windows-$Arch.msi"
 if (Get-Command wix -ErrorAction SilentlyContinue) {
   Invoke-Native 'wix build' {
-    wix build (Join-Path $PSScriptRoot 'pdm.wxs') -arch $Arch -ext WixToolset.UI.wixext `
+    wix build (Join-Path $PSScriptRoot 'pelican-down.wxs') -arch $Arch -ext WixToolset.UI.wixext `
       -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$Ico" -o $Msi
   }
   Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
@@ -111,17 +111,17 @@ if (Get-Command wix -ErrorAction SilentlyContinue) {
 }
 
 # ---- portable zip ----
-$Portable = Join-Path $TargetDir "windows-package\pdm-$Version-windows-$Arch-portable"
+$Portable = Join-Path $TargetDir "windows-package\pelican-down-$Version-windows-$Arch-portable"
 Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
-Copy-Item (Join-Path $Stage 'pdm.exe') $Portable
+Copy-Item (Join-Path $Stage 'pelican-down.exe') $Portable
 Copy-Item (Join-Path $PSScriptRoot 'portable.txt') $Portable
-$Zip = Join-Path $Dist "pdm-$Version-windows-$Arch-portable.zip"
+$Zip = Join-Path $Dist "pelican-down-$Version-windows-$Arch-portable.zip"
 Remove-Item -Force $Zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $Portable -DestinationPath $Zip
 
 # ---- the program's own setup (the same exe under the name that starts the setup) ----
-$Setup = Join-Path $Dist "PDM-Setup-$Version-$Arch.exe"
-Copy-Item (Join-Path $Stage 'pdm.exe') $Setup -Force
+$Setup = Join-Path $Dist "pelican-down-setup-$Version-$Arch.exe"
+Copy-Item (Join-Path $Stage 'pelican-down.exe') $Setup -Force
 
 Get-Item @($Msi, $Zip, $Setup | Where-Object { $_ }) | Format-Table Name, Length

@@ -1,17 +1,17 @@
 # .deb and .rpm, built by package.sh with nfpm (https://nfpm.goreleaser.com).
 # ${STAGE} is filled in by package.sh; VERSION and NFPM_ARCH come from the environment.
-name: pdm
+name: pelican-down
 arch: ${NFPM_ARCH}
 version: ${VERSION}
 section: net
 priority: optional
-maintainer: PDM maintainers
+maintainer: Pelican Down maintainers
 description: |-
-  Parallel Download Manager - a fast download manager.
+  Pelican Down - a fast download manager.
   Splits each file into parallel parts, resumes broken downloads, keeps queues
   and categories, takes downloads from Chrome and Edge through its add-on, and
   saves videos with an automatically installed helper (yt-dlp, ffmpeg, Deno).
-homepage: https://github.com/myominnoo/idm-myo
+homepage: https://github.com/myominnoo/pdm
 contents:
   - src: ${STAGE}/usr/
     dst: /usr/

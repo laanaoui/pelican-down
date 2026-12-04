@@ -24,7 +24,7 @@ impl App {
             ui.add_space(12.0);
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
-            ui.label(strong("PDM", 14.0));
+            ui.label(strong("Pelican Down", 14.0));
             ui.add_space(2.0);
             self.menus(ui);
             if wide > 660.0 {

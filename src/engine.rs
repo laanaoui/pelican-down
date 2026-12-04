@@ -440,7 +440,7 @@ impl Engine {
         }
         let part = o.temp.join(format!("{id}.part"));
         if let Err(e) = fs::create_dir_all(&o.temp) {
-            return End::Error(format!("PDM cannot use the temporary folder. {e}"));
+            return End::Error(format!("Pelican Down cannot use the temporary folder. {e}"));
         }
         let mut client = match net::client(&o) {
             Ok(c) => c,
@@ -490,7 +490,7 @@ impl Engine {
             }
             let f = match fs::File::create(&part) {
                 Ok(f) => f,
-                Err(e) => return End::Error(format!("PDM cannot write the temporary file. {e}")),
+                Err(e) => return End::Error(format!("Pelican Down cannot write the temporary file. {e}")),
             };
             if let Some(n) = op.size {
                 if let Err(e) = f.set_len(n) {
@@ -635,7 +635,7 @@ impl Engine {
             return End::Stopped;
         }
         if let Err(e) = fs::create_dir_all(&dir) {
-            return End::Error(format!("PDM cannot make the folder. {e}"));
+            return End::Error(format!("Pelican Down cannot make the folder. {e}"));
         }
         let mut name = name;
         if o.duplicate != 1 {
@@ -647,7 +647,7 @@ impl Engine {
                 if o.duplicate != 1 {
                     let _ = fs::remove_file(&dst); // only the name held above
                 }
-                return End::Error(format!("PDM cannot save the file. {e}"));
+                return End::Error(format!("Pelican Down cannot save the file. {e}"));
             }
             let _ = fs::remove_file(part);
         }
@@ -741,10 +741,10 @@ impl Engine {
         let (mut at, mut done) = if from > 0 && from <= parts.len() && have >= done { (from, done) } else { (0, 0) };
         let mut f = match OpenOptions::new().create(true).truncate(false).write(true).open(part) {
             Ok(f) => f,
-            Err(e) => return End::Error(format!("PDM cannot write the temporary file. {e}")),
+            Err(e) => return End::Error(format!("Pelican Down cannot write the temporary file. {e}")),
         };
         if f.set_len(done).is_err() || f.seek(SeekFrom::Start(done)).is_err() {
-            return End::Error("PDM cannot write the temporary file.".into());
+            return End::Error("Pelican Down cannot write the temporary file.".into());
         }
         if let Some(i) = self.state().item(id) {
             let stem = i.name.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(i.name.clone());
@@ -804,7 +804,7 @@ impl Engine {
                     return End::Stopped;
                 }
                 if let Err(e) = f.write_all(&v) {
-                    return End::Error(format!("PDM cannot write to the disk. {e}"));
+                    return End::Error(format!("Pelican Down cannot write to the disk. {e}"));
                 }
                 done += v.len() as u64;
                 at += 1;
@@ -1097,7 +1097,7 @@ impl Shared {
             Some(o) => o,
             None => net::open(&self.client, &self.req, pos, (end != u64::MAX).then_some(end), &self.check)?,
         };
-        let io = |e: std::io::Error| net::NetErr::Fatal(format!("PDM cannot write to the disk. {e}"));
+        let io = |e: std::io::Error| net::NetErr::Fatal(format!("Pelican Down cannot write to the disk. {e}"));
         let mut f = OpenOptions::new().write(true).open(&self.part).map_err(io)?;
         f.seek(SeekFrom::Start(pos)).map_err(io)?;
         let mut buf = vec![0u8; 65536];

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Parallel Download Manager
+Name=Pelican Down
 GenericName=Download Manager
 Comment=Download files in parallel parts
 Keywords=download;downloader;manager;video;queue;resume;
-Exec=pdm %U
-Icon=pdm
+Exec=pelican-down %U
+Icon=pelican-down
 Terminal=false
 Categories=Network;FileTransfer;
-StartupWMClass=pdm
+StartupWMClass=pelican-down

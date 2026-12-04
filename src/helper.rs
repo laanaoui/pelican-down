@@ -121,7 +121,7 @@ fn due() -> bool {
 fn work(o: &Options, say: &dyn Fn(String)) -> Result<(), String> {
     let c = net::client(o)?;
     let dir = own();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("PDM cannot make the folder for the video helper. {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Pelican Down cannot make the folder for the video helper. {e}"))?;
     for p in &PARTS {
         let mine = dir.join(exe(p.exe));
         let update = p.exe == "yt-dlp" && mine.is_file() && due();
@@ -205,7 +205,7 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, url: &str, want: &str, tmp: &P
     }
     drop(f);
     if hex(&sum.finalize()) != want {
-        return Err("The checksum is not correct. PDM deleted the file.".into());
+        return Err("The checksum is not correct. Pelican Down deleted the file.".into());
     }
     let name = exe(p.exe);
     let found = if !zip && !txz {
@@ -214,7 +214,7 @@ fn fetch(c: &reqwest::blocking::Client, p: &Part, url: &str, want: &str, tmp: &P
         let out = tmp.join("out");
         std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         if !unpack(&file, &out, &name, zip) {
-            return Err("PDM cannot unpack the file.".into());
+            return Err("Pelican Down cannot unpack the file.".into());
         }
         look(&out, &name, 4).ok_or("The program is not in the package.")?
     };
@@ -262,7 +262,7 @@ fn put(from: &Path, to: &Path) -> Result<(), String> {
     let old = to.with_extension("old");
     let _ = std::fs::remove_file(&old);
     if to.exists() && std::fs::rename(to, &old).is_err() {
-        return Err("It is in use. PDM updates it later.".into());
+        return Err("It is in use. Pelican Down updates it later.".into());
     }
     if let Err(e) = std::fs::rename(from, to) {
         let _ = std::fs::rename(&old, to);
@@ -289,8 +289,8 @@ mod tests {
     #[test]
     #[ignore]
     fn live_install() {
-        let d = std::env::temp_dir().join(format!("pdm-helper-{}", std::process::id()));
-        std::env::set_var("PDM_HOME", &d);
+        let d = std::env::temp_dir().join(format!("pelican-down-helper-{}", std::process::id()));
+        std::env::set_var("PELICAN_DOWN_HOME", &d);
         std::env::set_var("PATH", "/usr/bin:/bin");
         super::work(&Default::default(), &|_| {}).unwrap();
         for p in &super::PARTS {

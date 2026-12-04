@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// A page and which version of its video to fetch. It travels as the page's
-/// address with `#pdm=1080&size=...&name=...` after it.
+/// address with `#pelican-down=1080&size=...&name=...` after it.
 pub struct Pick {
     pub page: String,
     pub what: String,
@@ -26,11 +26,11 @@ pub fn whole(url: &str, referer: &str) -> Pick {
 }
 pub fn parse(u: &str) -> Option<Pick> {
     let (page, f) = u.split_once('#')?;
-    if !f.starts_with("pdm=") || !page.starts_with("http") {
+    if !f.starts_with("pelican-down=") || !page.starts_with("http") {
         return None;
     }
     let q: HashMap<String, String> = url::form_urlencoded::parse(f.as_bytes()).into_owned().collect();
-    let what = q.get("pdm")?.clone();
+    let what = q.get("pelican-down")?.clone();
     let sub = what.strip_prefix("sub-");
     let ok = match sub {
         Some(l) => !l.is_empty() && l.len() < 24 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
@@ -39,7 +39,7 @@ pub fn parse(u: &str) -> Option<Pick> {
     ok.then(|| Pick { page: page.into(), what, name: clean_name(q.get("name").map(String::as_str).unwrap_or("video.mp4")), size: q.get("size").and_then(|s| s.parse().ok()).filter(|n| *n > 0), referer: String::new() })
 }
 fn link(page: &str, what: &str, name: &str, size: u64) -> String {
-    let f: String = url::form_urlencoded::Serializer::new(String::new()).append_pair("pdm", what).append_pair("size", &size.to_string()).append_pair("name", name).finish();
+    let f: String = url::form_urlencoded::Serializer::new(String::new()).append_pair("pelican-down", what).append_pair("size", &size.to_string()).append_pair("name", name).finish();
     format!("{page}#{f}")
 }
 
@@ -245,12 +245,12 @@ pub enum Got {
 /// far and the size of the whole, once known. Run again, it continues.
 pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, mut step: impl FnMut(u64, u64, Option<u64>)) -> Got {
     if let Err(e) = std::fs::create_dir_all(dir) {
-        return Got::Failed(format!("PDM cannot use the temporary folder. {e}"));
+        return Got::Failed(format!("Pelican Down cannot use the temporary folder. {e}"));
     }
     let Some(mut c) = command(o, &p.page) else { return Got::Failed("The video helper is not installed. Select Help, Browser add-on.".into()) };
     c.args(["--newline", "--no-mtime", "--no-part", "--continue"]).arg("-P").arg(dir).args(["-o", "v.%(ext)s"]);
     c.args(["-R", &o.retries.to_string(), "-N", &o.conns_for(&p.page).clamp(1, 16).to_string()]);
-    c.args(["--progress-template", "download:PDM %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"]);
+    c.args(["--progress-template", "download:Pelican Down %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"]);
     if !p.referer.is_empty() {
         c.args(["--referer", &p.referer]);
     }
@@ -303,7 +303,7 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
             (last, new) = (0, true);
             continue;
         }
-        let Some(x) = l.trim().strip_prefix("PDM ") else { continue };
+        let Some(x) = l.trim().strip_prefix("Pelican Down ") else { continue };
         let n: Vec<u64> = x.split(' ').map(|n| n.parse::<f64>().map(|f| f as u64).unwrap_or(0)).collect();
         let got = n.first().copied().unwrap_or(0);
         let total = n.iter().skip(1).copied().find(|n| *n > 0).unwrap_or(0);
@@ -352,7 +352,7 @@ mod tests {
         let r = rows(&j, "https://a.example/watch?v=1", false);
         assert_eq!(r[0]["h"], 360);
         for bad in ["--exec", "best", "1080+x", "sub-", "sub-a,b", "+5"] {
-            assert!(parse(&format!("https://a.example/#pdm={bad}")).is_none(), "{bad}");
+            assert!(parse(&format!("https://a.example/#pelican-down={bad}")).is_none(), "{bad}");
         }
         assert!(parse("https://a.example/#top").is_none());
     }

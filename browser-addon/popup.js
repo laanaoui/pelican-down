@@ -6,12 +6,12 @@
   theme((await chrome.storage.local.get("app")).app?.dark);
   const [app, other, st, [tab]] = await Promise.all([ask({ cmd: "ping" }), ask({ cmd: "rival" }), chrome.storage.local.get("paused"), chrome.tabs.query({ active: true, currentWindow: true })]);
   if (app) theme(app.dark);
-  if (app) say("Connected", "on"); else say("PDM is closed", "off");
+  if (app) say("Connected", "on"); else say("Pelican Down is closed", "off");
   $("w").hidden = !!app;
   $("w").onclick = async () => {
     say("Starting...");
     const j = await ask({ cmd: "wake" });
-    if (j) say("Connected", "on"); else say("PDM did not start. Open PDM. Then try again.", "off");
+    if (j) say("Connected", "on"); else say("Pelican Down did not start. Open Pelican Down. Then try again.", "off");
     $("w").hidden = !!j;
   };
   if (other) {
@@ -38,7 +38,7 @@
     b.title = x.url;
     b.onclick = async () => {
       const ok = await ask({ cmd: "send", url: x.url, page: tab.url });
-      if (ok) say("Added to PDM", "on"); else say("PDM did not start.", "off");
+      if (ok) say("Added to Pelican Down", "on"); else say("Pelican Down did not start.", "off");
     };
     return b;
   }));

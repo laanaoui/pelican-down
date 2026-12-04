@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build and package Parallel Download Manager for Linux (x86_64 or aarch64):
+# Build and package Pelican Down for Linux (x86_64 or aarch64):
 #
-#   dist/pdm-<version>-linux-<arch>.AppImage  any distro with glibc >= the build host's
-#   dist/pdm-<version>-linux-<arch>.deb       Debian, Ubuntu, Mint, ...
-#   dist/pdm-<version>-linux-<arch>.rpm       Fedora, openSUSE, RHEL, ...
-#   dist/pdm-<version>-linux-<arch>.tar.gz    plain usr/ tree
+#   dist/pelican-down-<version>-linux-<arch>.AppImage  any distro with glibc >= the build host's
+#   dist/pelican-down-<version>-linux-<arch>.deb       Debian, Ubuntu, Mint, ...
+#   dist/pelican-down-<version>-linux-<arch>.rpm       Fedora, openSUSE, RHEL, ...
+#   dist/pelican-down-<version>-linux-<arch>.tar.gz    plain usr/ tree
 #
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"]
 #
@@ -14,7 +14,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/packaging/linux"
-VERSION="${PDM_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)}"
+VERSION="${PELICAN_DOWN_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)}"
 DIST="${DIST:-$ROOT/dist}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 mkdir -p "$DIST"
@@ -31,14 +31,14 @@ while [[ $# -gt 0 ]]; do
 done
 has() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-ARCH="${PDM_ARCH:-$(uname -m)}"  # PDM_ARCH/PDM_BIN: package a cross-built program
+ARCH="${PELICAN_DOWN_ARCH:-$(uname -m)}"  # PELICAN_DOWN_ARCH/PELICAN_DOWN_BIN: package a cross-built program
 case "$ARCH" in
   x86_64) DEB_ARCH=amd64 ;;
   aarch64 | arm64) ARCH=aarch64; DEB_ARCH=arm64 ;;
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
-BASENAME="pdm-$VERSION-linux-$ARCH"
-echo "==> Parallel Download Manager $VERSION for Linux $ARCH ($FORMATS)"
+BASENAME="pelican-down-$VERSION-linux-$ARCH"
+echo "==> Pelican Down $VERSION for Linux $ARCH ($FORMATS)"
 
 if [[ "$SKIP_BUILD" = 0 ]]; then
   (cd "$ROOT" && cargo build --release --locked)
@@ -49,12 +49,12 @@ STAGE="$WORK/root"
 rm -rf "$WORK"
 
 # ---- one usr/ tree, shared by every format ----
-install -Dm755 "${PDM_BIN:-$TARGET_DIR/release/pdm}" "$STAGE/usr/bin/pdm"
-install -Dm644 "$HERE/pdm.desktop" "$STAGE/usr/share/applications/pdm.desktop"
+install -Dm755 "${PELICAN_DOWN_BIN:-$TARGET_DIR/release/pelican-down}" "$STAGE/usr/bin/pelican-down"
+install -Dm644 "$HERE/pelican-down.desktop" "$STAGE/usr/share/applications/pelican-down.desktop"
 for s in 16 32 48 128 256; do
-  install -Dm644 "$ROOT/browser-addon/icon$s.png" "$STAGE/usr/share/icons/hicolor/${s}x${s}/apps/pdm.png"
+  install -Dm644 "$ROOT/browser-addon/icon$s.png" "$STAGE/usr/share/icons/hicolor/${s}x${s}/apps/pelican-down.png"
 done
-if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$STAGE/usr/share/applications/pdm.desktop"; fi
+if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$STAGE/usr/share/applications/pelican-down.desktop"; fi
 
 if has tar; then
   mkdir -p "$WORK/tar"
@@ -98,12 +98,12 @@ if has appimage; then
   RUNTIME="$TARGET_DIR/appimage-runtime-$RUNTIME_VERSION-$ARCH"
   fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$ARCH" "$RUNTIME" "$RUNTIME_SHA"
 
-  APPDIR="$WORK/PDM.AppDir"
+  APPDIR="$WORK/PelicanDown.AppDir"
   cp -R "$STAGE" "$APPDIR"
-  ln -s usr/bin/pdm "$APPDIR/AppRun"
-  cp "$HERE/pdm.desktop" "$APPDIR/pdm.desktop"
-  cp "$ROOT/browser-addon/icon256.png" "$APPDIR/pdm.png"
-  ln -s pdm.png "$APPDIR/.DirIcon"
+  ln -s usr/bin/pelican-down "$APPDIR/AppRun"
+  cp "$HERE/pelican-down.desktop" "$APPDIR/pelican-down.desktop"
+  cp "$ROOT/browser-addon/icon256.png" "$APPDIR/pelican-down.png"
+  ln -s pelican-down.png "$APPDIR/.DirIcon"
   # Extract-and-run works without FUSE (containers, CI); the static runtime means users
   # don't need libfuse2 either.
   ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream --runtime-file "$RUNTIME" "$APPDIR" "$DIST/$BASENAME.AppImage"

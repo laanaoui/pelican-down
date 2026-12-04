@@ -17,7 +17,9 @@ When a task is finished, always commit the work and push it to `origin` on the c
 ## Pelican Suite identity
 
 - The product family is **Pelican Suite**: **Pelican Launcher**, **Pelican Down**, **Pelican Stats**, and **Pelican Field**.
+- Use **Pelican Down** in user-facing text and `pelican-down` for package, binary, bundle, protocol, and file identifiers.
 - Final 1024×1024 PNG icons and the naming summary are in `packaging/icon/pelican-suite/`.
+- The app's own icons (`browser-addon/icon*.png`, which the window, tray, `.ico`, `.icns` and Linux icon all use) are made from `pelican-suite/pelican-down.png` by `python packaging/icon/make-icons.py`.
 - Use the existing engraved ivory-and-black pelican, saturated rounded-square tiles, and assigned colors: indigo for Launcher, blue for Down, green for Stats, and cyan for Field.
 - Reuse these assets for product and packaging work. Do not regenerate or overwrite them unless the user explicitly asks.
 - **Pelican Nest** and **Pelican Data** were working names; do not reintroduce them.

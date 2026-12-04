@@ -124,7 +124,7 @@ fn get(c: &Client, r: &Req, url: &str) -> reqwest::blocking::RequestBuilder {
 fn send(q: reqwest::blocking::RequestBuilder) -> Result<Response, NetErr> {
     let resp = q.send().map_err(|e| {
         let why = std::error::Error::source(&e).map(|s| s.to_string()).unwrap_or_default();
-        NetErr::Retry(if e.is_timeout() { "The server did not answer in time.".into() } else { format!("PDM cannot connect. {why}") })
+        NetErr::Retry(if e.is_timeout() { "The server did not answer in time.".into() } else { format!("Pelican Down cannot connect. {why}") })
     })?;
     let s = resp.status();
     if s.is_success() {
@@ -243,7 +243,7 @@ fn open_ftp(r: &Req, from: u64) -> Result<Opened, NetErr> {
     let all: Vec<_> = (host, u.port().unwrap_or(21)).to_socket_addrs().map(Iterator::collect).unwrap_or_default();
     // a name can have several addresses, and not all may answer
     let mut f = None;
-    let mut why = NetErr::Retry("PDM cannot find the server.".into());
+    let mut why = NetErr::Retry("Pelican Down cannot find the server.".into());
     for a in all {
         match suppaftp::FtpStream::connect_timeout(a, Duration::from_secs(if a.is_ipv6() { 10 } else { 30 })) {
             Ok(x) => {
@@ -332,7 +332,7 @@ pub fn hls_parts(c: &Client, r: &Req) -> Result<(Vec<String>, bool), NetErr> {
             Hls::Media(p, mp4) => return Ok((p, mp4)),
         }
     }
-    Err(NetErr::Fatal("PDM cannot read the video list.".into()))
+    Err(NetErr::Fatal("Pelican Down cannot read the video list.".into()))
 }
 #[derive(Debug, PartialEq)]
 pub enum Hls {
@@ -361,7 +361,7 @@ pub fn parse_hls(text: &str, base: &str) -> Result<Hls, String> {
         } else if l.starts_with("#EXT-X-MEDIA:") && l.contains("TYPE=AUDIO") && URI.is_match(l) {
             sounds.extend(GROUP.captures(l).map(|c| c[1].to_string()));
         } else if l.starts_with("#EXT-X-KEY") && !l.contains("METHOD=NONE") {
-            return Err("This video is protected. PDM cannot save it.".into());
+            return Err("This video is protected. Pelican Down cannot save it.".into());
         } else if l.starts_with("#EXT-X-BYTERANGE") {
             split = true;
         } else if l.starts_with("#EXT-X-MAP") {
@@ -385,7 +385,7 @@ pub fn parse_hls(text: &str, base: &str) -> Result<Hls, String> {
         return Ok(if sound.is_some_and(|s| sounds.contains(&s)) { Hls::Split } else { Hls::Master(u) });
     }
     if !text.contains("#EXT-X-ENDLIST") {
-        return Err("PDM cannot save live video.".into());
+        return Err("Pelican Down cannot save live video.".into());
     }
     if parts.is_empty() {
         return Err("The video list is empty.".into());

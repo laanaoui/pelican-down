@@ -239,7 +239,7 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if button(ui, "Help") {
-                    self.open(Kind::Note("PDM reads the start page and the pages it links to.\nIt lists the files of the types you select.\nIt downloads the files you check.".into()));
+                    self.open(Kind::Note("Pelican Down reads the start page and the pages it links to.\nIt lists the files of the types you select.\nIt downloads the files you check.".into()));
                 }
                 if button(ui, "New") {
                     if let Some(c) = &d.crawl {
@@ -516,7 +516,7 @@ impl App {
                     self.save_opts();
                 }
                 let (mut ex, mut sh) = (i.exit_after, i.shutdown_after);
-                let a = switch_row(ui, &mut ex, "Exit PDM");
+                let a = switch_row(ui, &mut ex, "Exit Pelican Down");
                 let b = switch_row(ui, &mut sh, "Shut down the computer");
                 if a || b {
                     if let Some(x) = self.e.state().item(d.id) {

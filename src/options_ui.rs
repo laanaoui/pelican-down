@@ -211,7 +211,7 @@ fn opt_save(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
     });
     card(ui, |ui| {
         path_field(ui, "Temporary", &mut o.temp);
-        quiet(ui, "PDM keeps file parts here. Finish all downloads before you change it.");
+        quiet(ui, "Pelican Down keeps file parts here. Finish all downloads before you change it.");
         switch_row(ui, &mut o.server_time, "Use the file date from the server");
     });
 }
@@ -285,7 +285,7 @@ fn opt_proxy(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
         seg(ui, &mut o.proxy, &[(ProxyMode::None, "No proxy"), (ProxyMode::System, "System proxy"), (ProxyMode::Script, "Script"), (ProxyMode::Manual, "Manual")]);
         match o.proxy {
             ProxyMode::None => {
-                quiet(ui, "PDM connects directly.");
+                quiet(ui, "Pelican Down connects directly.");
             }
             ProxyMode::System => {
                 quiet(
@@ -346,7 +346,7 @@ fn opt_logins(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
                 d.row = None;
             }
         });
-        quiet(ui, if cfg!(windows) { "Windows encrypts these passwords for your account." } else if cfg!(target_os = "macos") { "PDM encrypts these passwords with a key in your Keychain." } else { "PDM encrypts these passwords with a key only your account can read." });
+        quiet(ui, if cfg!(windows) { "Windows encrypts these passwords for your account." } else if cfg!(target_os = "macos") { "Pelican Down encrypts these passwords with a key in your Keychain." } else { "Pelican Down encrypts these passwords with a key only your account can read." });
     });
 }
 
@@ -670,7 +670,7 @@ fn schedule_page(ui: &mut Ui, q: &mut Queue) {
         caption(ui, "When done");
         file_field(ui, "Open a file", &mut q.open_file);
         switch_row(ui, &mut q.hangup, "Disconnect dial-up or VPN");
-        switch_row(ui, &mut q.exit, "Exit PDM");
+        switch_row(ui, &mut q.exit, "Exit Pelican Down");
         switch_row(ui, &mut q.shutdown, "Shut down the computer");
     });
 }

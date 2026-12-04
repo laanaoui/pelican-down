@@ -1,10 +1,10 @@
 // Shows a "Download this video" bar at the top right of videos.
 (() => {
   // after an update the new script takes over from the one left in the page
-  if (globalThis.pdmPanel && globalThis.pdmPanel.stop) globalThis.pdmPanel.stop();
+  if (globalThis.pelicanDownPanel && globalThis.pelicanDownPanel.stop) globalThis.pelicanDownPanel.stop();
   const life = new AbortController();
   const signal = life.signal;
-  globalThis.pdmPanel = { stop() { life.abort(); clearInterval(tick); hide(); } };
+  globalThis.pelicanDownPanel = { stop() { life.abort(); clearInterval(tick); hide(); } };
   const ask = m => { try { return chrome.runtime.sendMessage(m).catch(() => null); } catch { return Promise.resolve(null); } };
   const MIN_W = 200;
   const sound = v => v.localName === "audio";
@@ -100,7 +100,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   });
 
   function note(text) {
-    const b = document.createElement("pdm-note");
+    const b = document.createElement("pelican-down-note");
     const r = b.attachShadow({ mode: "closed" });
     const only = new CSSStyleSheet();
     only.replaceSync(HOST + "display: block !important }");
@@ -134,7 +134,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   function build(v) {
     hide();
     video = v;
-    host = document.createElement("pdm-bar");
+    host = document.createElement("pelican-down-bar");
     where = new CSSStyleSheet();
     put("display: block !important }");
     root = host.attachShadow({ mode: "closed" });
@@ -144,7 +144,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     go.setAttribute("aria-haspopup", "menu");
     go.setAttribute("aria-expanded", "false");
     ui = el("div", dark() ? "ui dark" : "ui", el("div", "bar", go,
-      button("small help", "Help", () => { toggle(true, false, false); say("Select a version to download it. To hide this bar, open PDM, Settings, General."); }, icon("help")),
+      button("small help", "Help", () => { toggle(true, false, false); say("Select a version to download it. To hide this bar, open Pelican Down, Settings, General."); }, icon("help")),
       button("small", "Close", () => { closed.set(video, key(video)); hide(); }, icon("close"))));
     ui.addEventListener("keydown", keys);
     root.append(ui);
@@ -216,14 +216,14 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
   }  const clean = t => (t || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
   const mb = n => !n ? "" : n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 10485760 ? Math.round(n / 1048576) + " MB" : (n / 1048576).toFixed(1) + " MB";
   const sharp = h => h >= 4320 ? "8K" : h >= 2160 ? "4K" : h >= 1440 ? "2K" : h >= 720 ? "HD" : "";
-  const LOST = "PDM did not answer.";
+  const LOST = "Pelican Down did not answer.";
   async function fill() {
     const v = video, mine = round;
     const gone = () => !root || v !== video || !open || mine !== round;
     const info = await panel(true);
     if (gone()) return;
     if (!info) return say("The add-on is new. Reload this page. If you see this again, press the round arrow on its card at chrome://extensions.");
-    if (!info.app) return say("PDM did not start. Start PDM. Then try again.");
+    if (!info.app) return say("Pelican Down did not start. Start Pelican Down. Then try again.");
     const list = info.media.slice();
     const src = v.currentSrc;
     for (const u of sources(v).reverse()) if (!list.some(x => x.url === u)) list.unshift({ url: u, kind: (/\.(\w{2,4})(\?|$)/.exec(u) || [])[1]?.toUpperCase() || (sound(v) ? "MP3" : "MP4"), h: 0, size: 0 });
@@ -245,13 +245,13 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
         if (gone() || page !== location.href) return;
       } while (r && r.wait && ++t < 140);
       if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);
-      else if (!list.length) return say(r && r.helper === false ? "This site needs the video helper. Open PDM, Help, Browser add-on. Press Install now."
+      else if (!list.length) return say(r && r.helper === false ? "This site needs the video helper. Open Pelican Down, Help, Browser add-on. Press Install now."
         : r && r.error ? "No version found. " + r.error : "No file found. The video is protected or split.");
     }
     const title = clean(info.title || document.title);
     const send = async x => {
       toggle(false);
-      const name = x.url.includes("#pdm=") ? "" : title + (x.h ? " " + x.h + "p" : "") + "." + x.kind.toLowerCase();
+      const name = x.url.includes("#pelican-down=") ? "" : title + (x.h ? " " + x.h + "p" : "") + "." + x.kind.toLowerCase();
       if (!await ask({ cmd: "send", url: x.url, name })) note(LOST);
     };
     const row = x => {

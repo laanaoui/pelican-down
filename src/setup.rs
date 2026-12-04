@@ -9,10 +9,10 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const NAME: &str = "Parallel Download Manager";
-const EXE: &str = "pdm.exe";
+const NAME: &str = "Pelican Down";
+const EXE: &str = "pelican-down.exe";
 /// The name older versions installed under; replaced on install, removed on uninstall.
-const OLD_EXE: &str = "parallel-download-manager.exe";
+const OLD_EXES: [&str; 2] = ["pdm.exe", "parallel-download-manager.exe"];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Job {
@@ -28,18 +28,18 @@ pub fn wanted(args: &[String]) -> Option<Job> {
     }
     let me = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).unwrap_or_default();
     // a link or a browser never starts the setup
-    (has("--install") || me.starts_with("pdm-setup") && !args.iter().any(|a| is_link(a) || a == "--screenshot")).then_some(Job::Install)
+    (has("--install") || me.starts_with("pelican-down-setup") && !args.iter().any(|a| is_link(a) || a == "--screenshot")).then_some(Job::Install)
 }
 
 /// Only tests change the place, so they leave this computer as it was.
 fn test_root() -> Option<PathBuf> {
-    std::env::var_os("PDM_SETUP").map(PathBuf::from)
+    std::env::var_os("PELICAN_DOWN_SETUP").map(PathBuf::from)
 }
 fn folder() -> PathBuf {
     test_root().unwrap_or_else(|| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Programs")).join(NAME)
 }
 fn key() -> String {
-    format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ParallelDownloadManager{}", if test_root().is_some() { ".test" } else { "" })
+    format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PelicanDown{}", if test_root().is_some() { ".test" } else { "" })
 }
 
 fn reg(a: &[&str]) -> bool {
@@ -54,7 +54,7 @@ fn script(text: &str, vars: &[(&str, &Path)]) -> bool {
     }
     platform::quiet(&mut c).status().is_ok_and(|s| s.success())
 }
-const PLACES: &str = "$s=New-Object -ComObject WScript.Shell; if($env:PDM_SETUP){$m=\"$env:PDM_SETUP\\Start\";$d=\"$env:PDM_SETUP\\Desktop\"; [void](New-Item -ItemType Directory -Force $m,$d)}else{$m=$s.SpecialFolders.Item('Programs');$d=$s.SpecialFolders.Item('Desktop')}; $n='\\Parallel Download Manager.lnk'; ";
+const PLACES: &str = "$s=New-Object -ComObject WScript.Shell; if($env:PELICAN_DOWN_SETUP){$m=\"$env:PELICAN_DOWN_SETUP\\Start\";$d=\"$env:PELICAN_DOWN_SETUP\\Desktop\"; [void](New-Item -ItemType Directory -Force $m,$d)}else{$m=$s.SpecialFolders.Item('Programs');$d=$s.SpecialFolders.Item('Desktop')}; $n='\\Pelican Down.lnk'; ";
 
 /// An icon file made of the pictures we have.
 fn ico() -> Vec<u8> {
@@ -81,14 +81,14 @@ fn ico() -> Vec<u8> {
 fn install(desktop: bool) -> Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = folder();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("PDM cannot make the folder. {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Pelican Down cannot make the folder. {e}"))?;
     let exe = dir.join(EXE);
     if !server::close_running() {
-        return Err("PDM is open. Exit PDM. Then try again.".into());
+        return Err("Pelican Down is open. Exit Pelican Down. Then try again.".into());
     }
     if me.canonicalize().ok() != exe.canonicalize().ok() || !exe.exists() {
         let new = dir.join("new.tmp");
-        std::fs::copy(&me, &new).map_err(|e| format!("PDM cannot copy the program. {e}"))?;
+        std::fs::copy(&me, &new).map_err(|e| format!("Pelican Down cannot copy the program. {e}"))?;
         // the old one may need a moment to end
         let mut r = Ok(());
         for _ in 0..25 {
@@ -100,14 +100,14 @@ fn install(desktop: bool) -> Result<(), String> {
         }
         if let Err(e) = r {
             let _ = std::fs::remove_file(&new);
-            return Err(format!("PDM is open. Exit PDM. Then try again. {e}"));
+            return Err(format!("Pelican Down is open. Exit Pelican Down. Then try again. {e}"));
         }
     }
-    let icon = dir.join("pdm.ico");
-    std::fs::write(&icon, ico()).map_err(|e| format!("PDM cannot copy the icon. {e}"))?;
-    let text = format!("{PLACES}foreach($f in @($m{})){{$l=$s.CreateShortcut($f+$n);$l.TargetPath=$env:PDM_EXE;$l.WorkingDirectory=$env:PDM_DIR;$l.IconLocation=$env:PDM_ICO;$l.Save()}}", if desktop { ",$d" } else { "" });
-    if !script(&text, &[("PDM_EXE", &exe), ("PDM_DIR", &dir), ("PDM_ICO", &icon)]) {
-        return Err("PDM cannot make the Start menu entry.".into());
+    let icon = dir.join("pelican-down.ico");
+    std::fs::write(&icon, ico()).map_err(|e| format!("Pelican Down cannot copy the icon. {e}"))?;
+    let text = format!("{PLACES}foreach($f in @($m{})){{$l=$s.CreateShortcut($f+$n);$l.TargetPath=$env:PELICAN_DOWN_EXE;$l.WorkingDirectory=$env:PELICAN_DOWN_DIR;$l.IconLocation=$env:PELICAN_DOWN_ICO;$l.Save()}}", if desktop { ",$d" } else { "" });
+    if !script(&text, &[("PELICAN_DOWN_EXE", &exe), ("PELICAN_DOWN_DIR", &dir), ("PELICAN_DOWN_ICO", &icon)]) {
+        return Err("Pelican Down cannot make the Start menu entry.".into());
     }
     let k = key();
     let path = exe.display().to_string();
@@ -133,13 +133,15 @@ fn install(desktop: bool) -> Result<(), String> {
     if test_root().is_none() && platform::startup().is_some() {
         platform::set_startup(Some(&exe));
     }
-    // a copy under the old long name goes; the browser link follows the new one
-    let old = dir.join(OLD_EXE);
-    if old.exists() {
-        if test_root().is_none() {
-            platform::move_host(&old, &exe);
+    // copies under old names go; the browser link follows the new one
+    for name in OLD_EXES {
+        let old = dir.join(name);
+        if old.exists() {
+            if test_root().is_none() {
+                platform::move_host(&old, &exe);
+            }
+            let _ = std::fs::remove_file(&old);
         }
-        let _ = std::fs::remove_file(&old);
     }
     Ok(())
 }
@@ -149,9 +151,9 @@ fn uninstall(data: bool) -> Result<(), String> {
     let dir = folder();
     let exe = dir.join(EXE);
     if !server::close_running() {
-        return Err("PDM is open. Exit PDM. Then try again.".into());
+        return Err("Pelican Down is open. Exit Pelican Down. Then try again.".into());
     }
-    script(&format!("{PLACES}foreach($f in @($m,$d)){{if((Test-Path -LiteralPath ($f+$n)) -and $s.CreateShortcut($f+$n).TargetPath -eq $env:PDM_EXE){{Remove-Item -LiteralPath ($f+$n)}}}}"), &[("PDM_EXE", &exe)]);
+    script(&format!("{PLACES}foreach($f in @($m,$d)){{if((Test-Path -LiteralPath ($f+$n)) -and $s.CreateShortcut($f+$n).TargetPath -eq $env:PELICAN_DOWN_EXE){{Remove-Item -LiteralPath ($f+$n)}}}}"), &[("PELICAN_DOWN_EXE", &exe)]);
     reg(&["delete", &key(), "/f"]);
     if test_root().is_none() {
         let mine = exe.display().to_string().to_lowercase();
@@ -163,7 +165,7 @@ fn uninstall(data: bool) -> Result<(), String> {
     if data {
         let d = platform::data_dir();
         if d.join("token").is_file() {
-            std::fs::remove_dir_all(&d).map_err(|e| format!("PDM cannot delete its data. {e}"))?;
+            std::fs::remove_dir_all(&d).map_err(|e| format!("Pelican Down cannot delete its data. {e}"))?;
         }
     }
     // a program cannot delete itself while it runs; the folder goes only when it's empty
@@ -172,7 +174,7 @@ fn uninstall(data: bool) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         let f = |n: &str| dir.join(n).display().to_string();
         let mut c = Command::new("cmd");
-        c.current_dir(std::env::temp_dir()).raw_arg(format!("/S /C \"ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" \"{}\" & rmdir \"{}\"\"", f(EXE), f(OLD_EXE), f("pdm.ico"), dir.display()));
+        c.current_dir(std::env::temp_dir()).raw_arg(format!("/S /C \"ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" \"{}\" \"{}\" & rmdir \"{}\"\"", f(EXE), f(OLD_EXES[0]), f(OLD_EXES[1]), f("pelican-down.ico"), dir.display()));
         platform::quiet(&mut c).spawn().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -199,12 +201,12 @@ pub fn run(job: Job, args: &[String], shot: Option<PathBuf>) -> eframe::Result {
     }
     let (px, w, h) = platform::icon();
     let vp = ViewportBuilder::default()
-        .with_title(if job == Job::Install { "PDM setup" } else { "Uninstall PDM" })
+        .with_title(if job == Job::Install { "Pelican Down setup" } else { "Uninstall Pelican Down" })
         .with_inner_size([460.0, 330.0])
         .with_resizable(false)
         .with_maximize_button(false)
         .with_icon(IconData { rgba: px, width: w, height: h });
-    eframe::run_native("pdm-setup", eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() }, Box::new(move |cc| {
+    eframe::run_native("pelican-down-setup", eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() }, Box::new(move |cc| {
         look::fonts(&cc.egui_ctx, shot.is_some());
         look::theme(&cc.egui_ctx, if shot.is_none() { 0 } else { 1 }, 13.0);
         Ok(Box::new(Window { job, desktop: true, data: false, busy: false, answer: Default::default(), shot, frames: 0 }))
@@ -248,23 +250,23 @@ impl eframe::App for Window {
             ui.add_space(8.0);
             card(ui, |ui| match (&answer, install) {
                 (Some(Ok(())), true) => {
-                    ui.label(strong("PDM is installed.", 13.0));
+                    ui.label(strong("Pelican Down is installed.", 13.0));
                     quiet(ui, "You can find it in the Start menu.");
                 }
                 (Some(Ok(())), false) => {
-                    ui.label(strong("PDM is uninstalled.", 13.0));
+                    ui.label(strong("Pelican Down is uninstalled.", 13.0));
                     quiet(ui, "Your downloaded files are not changed.");
                 }
                 (_, true) => {
                     quiet(ui, "Folder");
                     ui.add(Label::new(folder().display().to_string()).wrap());
                     ui.add_enabled_ui(!self.busy, |ui| switch_row(ui, &mut self.desktop, "Add to the desktop"));
-                    quiet(ui, "If PDM is open, this closes it. Active downloads stop.");
+                    quiet(ui, "If Pelican Down is open, this closes it. Active downloads stop.");
                 }
                 (_, false) => {
-                    ui.label("Delete PDM from this computer?");
+                    ui.label("Delete Pelican Down from this computer?");
                     ui.add_enabled_ui(!self.busy, |ui| switch_row(ui, &mut self.data, "Delete the list and settings"));
-                    quiet(ui, "Your downloaded files stay. If PDM is open, this closes it.");
+                    quiet(ui, "Your downloaded files stay. If Pelican Down is open, this closes it.");
                 }
             });
             if let Some(Err(m)) = &answer {
@@ -273,7 +275,7 @@ impl eframe::App for Window {
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 foot(ui, |ui| {
                     if done {
-                        if install && primary(ui, true, "Open PDM") {
+                        if install && primary(ui, true, "Open Pelican Down") {
                             let exe = folder().join(EXE);
                             // the installed copy starts as it always will
                             let _ = Command::new(exe).current_dir(folder()).spawn();

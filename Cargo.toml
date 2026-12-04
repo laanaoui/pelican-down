@@ -1,10 +1,10 @@
 [package]
-name = "pdm"
+name = "pelican-down"
 version = "1.0.2"
 edition = "2021"
-description = "Parallel Download Manager: a fast download manager for Windows, macOS and Linux that splits each file into parallel parts, with a Chrome/Edge add-on and a video helper."
-repository = "https://github.com/myominnoo/idm-myo"
-homepage = "https://github.com/myominnoo/idm-myo"
+description = "Pelican Down: a fast download manager for Windows, macOS and Linux that splits each file into parallel parts, with a Chrome/Edge add-on and a video helper."
+repository = "https://github.com/myominnoo/pdm"
+homepage = "https://github.com/myominnoo/pdm"
 readme = "README.md"
 keywords = ["download-manager", "downloader", "egui", "yt-dlp", "desktop"]
 categories = ["network-programming", "gui"]

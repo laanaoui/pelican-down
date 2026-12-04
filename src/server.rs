@@ -10,7 +10,7 @@ use std::time::Duration;
 
 /// 41777; only tests change it, to run beside the person's own copy.
 fn port() -> u16 {
-    std::env::var("PDM_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(41777)
+    std::env::var("PELICAN_DOWN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(41777)
 }
 
 /// When this program file was built, to tell a newer copy from an older one.
@@ -37,7 +37,7 @@ pub static RIVAL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()
 const PANEL_SKIP: &str = "*.gstatic.com media.tenor.co media*.giphy.com";
 
 fn running() -> bool {
-    ask("GET /ping").is_some_and(|r| r.contains("pdm-ok"))
+    ask("GET /ping").is_some_and(|r| r.contains("pelican-down-ok"))
 }
 /// The browser starts the program this way to reach it while it's closed: one
 /// message in, one answer out, each after its length.
@@ -86,7 +86,7 @@ pub fn replace_older() {
     let mine = build();
     let Some(r) = ask("GET /ping") else { return };
     let Some(j) = r.split("\r\n\r\n").nth(1).and_then(|b| serde_json::from_str::<serde_json::Value>(b).ok()) else { return };
-    if j["app"] != "pdm-ok" {
+    if j["app"] != "pelican-down-ok" {
         return;
     }
     let theirs = j["build"].as_u64();
@@ -94,8 +94,8 @@ pub fn replace_older() {
         return;
     }
     let yes = rfd::MessageDialog::new()
-        .set_title("Parallel Download Manager")
-        .set_description("An older copy of PDM is open. Close it and use this copy? You can start the downloads again.")
+        .set_title("Pelican Down")
+        .set_description("An older copy of Pelican Down is open. Close it and use this copy? You can start the downloads again.")
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
     if yes != rfd::MessageDialogResult::Yes {
@@ -119,7 +119,7 @@ pub fn replace_older() {
 /// Asks a running copy to save and end. False when it stays.
 pub fn close_running() -> bool {
     match ask("GET /ping") {
-        Some(r) if r.contains("pdm-ok") => {}
+        Some(r) if r.contains("pelican-down-ok") => {}
         _ => return true,
     }
     ask("POST /quit");
@@ -162,7 +162,7 @@ pub fn forward(token: &str, i: &Incoming) -> bool {
     let _ = write!(s, "POST /cli HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Token: {token}\r\nContent-Length: {}\r\n\r\n{b}", port(), b.len());
     let mut r = String::new();
     let _ = s.read_to_string(&mut r);
-    r.contains("pdm-ok")
+    r.contains("pelican-down-ok")
 }
 
 pub fn start(e: &Arc<Engine>) -> bool {
@@ -222,26 +222,26 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let ua = get("user-agent");
         let me = if ua.contains("Edg/") { "Microsoft Edge" } else if ua.contains("OPR/") { "Opera" } else if ua.contains("Chrome/") { "Google Chrome" } else { "Other Chromium browsers" };
         let on = o.browser_capture && o.browsers.iter().find(|b| b.0 == me).map(|b| b.1).unwrap_or(true);
-        let v = get("x-pdm-addon");
+        let v = get("x-pelican-down-addon");
         let old = v.is_empty() && ua.contains("Chrome/") && (ext || get("sec-fetch-site") == "none");
         if (!v.is_empty() || old) && v.len() < 20 {
             let v = if old { "1.0".to_string() } else { v };
-            *RIVAL.lock().unwrap() = percent_encoding::percent_decode_str(&get("x-pdm-rival")).decode_utf8_lossy().chars().take(80).collect();
+            *RIVAL.lock().unwrap() = percent_encoding::percent_decode_str(&get("x-pelican-down-rival")).decode_utf8_lossy().chars().take(80).collect();
             *SEEN.lock().unwrap() = Some((me.to_string(), v.clone()));
             // add-ons never reload themselves: a browser may leave them switched off
             let stale = v != addon_version();
             static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if stale && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                e.push(Ev::Note(format!("{me} uses an old add-on.\n1. Open its extensions page.\n2. Press the round arrow on the Parallel Download Manager card.\n3. Reload your web page.")));
+                e.push(Ev::Note(format!("{me} uses an old add-on.\n1. Open its extensions page.\n2. Press the round arrow on the Pelican Down card.\n3. Reload your web page.")));
                 platform::show(true);
             }
         }
-        let j = serde_json::json!({"app":"pdm-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"dark":o.dark,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites,"panel_skip":PANEL_SKIP});
+        let j = serde_json::json!({"app":"pelican-down-ok","build":build(),"addon_ready":addon_version(),"seen":SEEN.lock().unwrap().clone(),"prevent":o.prevent_key,"force":o.force_key,"menu":o.link_menu,"panels":o.panels,"dark":o.dark,"capture":on,"exts":o.auto_exts,"addrs":o.skip_addrs,"skip":o.skip_sites,"panel_skip":PANEL_SKIP});
         return reply(&mut s, 200, &j.to_string());
     }
     let cli = line.starts_with("POST /cli ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token;
     if line.starts_with("POST /quit ") && origin.is_empty() && !e.token.is_empty() && get("x-token") == e.token {
-        reply(&mut s, 200, r#"{"app":"pdm-ok"}"#)?;
+        reply(&mut s, 200, r#"{"app":"pelican-down-ok"}"#)?;
         e.exit();
     }
     if line.starts_with("POST /video ") && ext {
@@ -264,14 +264,14 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
                 if !i.links.is_empty() {
                     e.push(Ev::Links(i.links));
                     platform::show(true);
-                    return reply(&mut s, 200, r#"{"app":"pdm-ok"}"#);
+                    return reply(&mut s, 200, r#"{"app":"pelican-down-ok"}"#);
                 }
                 if !is_link(&i.url) {
                     return reply(&mut s, 400, "{}");
                 }
             }
             accept(e, i);
-            reply(&mut s, 200, r#"{"app":"pdm-ok"}"#)
+            reply(&mut s, 200, r#"{"app":"pelican-down-ok"}"#)
         }
         Err(_) => reply(&mut s, 400, "{}"),
     }

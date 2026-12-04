@@ -44,7 +44,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cargo build --locked
-          timeout 60 xvfb-run -a target/debug/pdm --screenshot "$PWD/screen.png"
+          timeout 60 xvfb-run -a target/debug/pelican-down --screenshot "$PWD/screen.png"
           test -s screen.png
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'

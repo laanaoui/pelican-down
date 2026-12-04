@@ -1,5 +1,5 @@
 const APP = "http://127.0.0.1:41777";
-const HOST = "com.paralleldm.link";
+const HOST = "io.github.myominnoo.pelican_down.link";
 let keys = { name: "", at: 0 };
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -16,14 +16,14 @@ async function ping() {
   const other = await rival();
   let j = null;
   try {
-    const r = await fetch(APP + "/ping", { headers: { "X-PDM-Addon": VERSION, "X-PDM-Rival": other ? encodeURIComponent(other.name) : "" }, signal: AbortSignal.timeout(3000) });
+    const r = await fetch(APP + "/ping", { headers: { "X-Pelican-Down-Addon": VERSION, "X-Pelican-Down-Rival": other ? encodeURIComponent(other.name) : "" }, signal: AbortSignal.timeout(3000) });
     j = await r.json();
   } catch {}
-  if (!j || j.app !== "pdm-ok") j = null;
+  if (!j || j.app !== "pelican-down-ok") j = null;
   if (j) chrome.storage.local.set({ app: j });
   chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
   chrome.action.setBadgeText({ text: !j ? "off" : j.addon_ready && j.addon_ready !== VERSION ? "new" : other ? "2x" : "" });
-  chrome.action.setTitle({ title: !j ? "PDM is closed" : other ? other.name + " is on. It can take the same downloads" : "Parallel Download Manager" });
+  chrome.action.setTitle({ title: !j ? "Pelican Down is closed" : other ? other.name + " is on. It can take the same downloads" : "Pelican Down" });
   return j;
 }
 // Starts the program through the helper it registered, when it isn't running.
@@ -125,7 +125,7 @@ chrome.downloads.onDeterminingFilename.addListener((d, suggest) => {
 // ---- one right-click entry ----
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: "pdm", title: "Download with PDM", contexts: ["page", "frame", "link", "image", "video", "audio", "selection"], documentUrlPatterns: ["http://*/*", "https://*/*"] });
+  chrome.contextMenus.create({ id: "pelican-down", title: "Download with Pelican Down", contexts: ["page", "frame", "link", "image", "video", "audio", "selection"], documentUrlPatterns: ["http://*/*", "https://*/*"] });
 });
 // pages already open get the panel too, also after being switched off and on
 (async () => {
@@ -137,7 +137,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 async function tell(tab, text) {
   try { await chrome.tabs.sendMessage(tab.id, { cmd: "note", text }, { frameId: 0 }); } catch {}
 }
-const OFF = "PDM did not start. Start PDM. Then try again.";
+const OFF = "Pelican Down did not start. Start Pelican Down. Then try again.";
 chrome.contextMenus.onClicked.addListener(async (i, tab) => {
   const page = i.frameUrl || i.pageUrl || (tab && tab.url);
   const one = [i.srcUrl, i.linkUrl].find(u => u && /^(https?|ftp):/.test(u));
@@ -149,7 +149,7 @@ chrome.contextMenus.onClicked.addListener(async (i, tab) => {
 });
 async function menus() {
   const a = await ping();
-  chrome.contextMenus.update("pdm", { visible: !a || !!a.menu }).catch(() => {});
+  chrome.contextMenus.update("pelican-down", { visible: !a || !!a.menu }).catch(() => {});
 }
 chrome.tabs.onActivated.addListener(menus);
 menus();

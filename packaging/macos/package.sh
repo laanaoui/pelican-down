@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build, sign and (optionally) notarize Parallel Download Manager for macOS:
+# Build, sign and (optionally) notarize Pelican Down for macOS:
 #
-#   dist/pdm-<version>-macos-<arch>.dmg   the .app on a drag-to-Applications disk image
+#   dist/pelican-down-<version>-macos-<arch>.dmg   the .app on a drag-to-Applications disk image
 #
 # Usage: packaging/macos/package.sh [--arch universal|aarch64|x86_64] [--skip-build]
 #
@@ -13,8 +13,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/packaging/macos"
-APP_NAME="Parallel Download Manager"
-VERSION="${PDM_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)}"
+APP_NAME="Pelican Down"
+VERSION="${PELICAN_DOWN_VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)}"
 SHORT_VERSION="${VERSION%%-*}"
 DIST="${DIST:-$ROOT/dist}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
@@ -57,19 +57,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 # One binary for Apple silicon and Intel.
 inputs=()
-for t in "${TARGETS[@]}"; do inputs+=("$TARGET_DIR/$t/release/pdm"); done
-lipo -create -output "$APP/Contents/MacOS/pdm" "${inputs[@]}"
-lipo -info "$APP/Contents/MacOS/pdm"
+for t in "${TARGETS[@]}"; do inputs+=("$TARGET_DIR/$t/release/pelican-down"); done
+lipo -create -output "$APP/Contents/MacOS/pelican-down" "${inputs[@]}"
+lipo -info "$APP/Contents/MacOS/pelican-down"
 
 # Icon: the 1024 px picture scaled into an .iconset, then iconutil.
-ICONSET="$WORK/pdm.iconset"
+ICONSET="$WORK/pelican-down.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
   sips -z "$s" "$s" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   d=$((s * 2))
   sips -z "$d" "$d" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/pdm.icns"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/pelican-down.icns"
 
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
@@ -88,7 +88,7 @@ notarize() {
 }
 
 # Inside out: the executable, then the bundle.
-sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/pdm"
+sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/pelican-down"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 if [[ "$NOTARIZE" = 1 ]]; then
@@ -98,7 +98,7 @@ if [[ "$NOTARIZE" = 1 ]]; then
 fi
 
 # ---- DMG ----
-DMG="$DIST/pdm-$VERSION-macos-$ARCH.dmg"
+DMG="$DIST/pelican-down-$VERSION-macos-$ARCH.dmg"
 STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/$APP_NAME.app"

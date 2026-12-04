@@ -73,7 +73,7 @@ fn srv(n: usize) -> Srv {
     Srv { data: Arc::new(data), ranges: true, drop_first: Default::default(), delay: 0, hits: Default::default(), len: true }
 }
 fn eng(tag: &str) -> (Arc<Engine>, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("pdm-test-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pelican-down-test-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let mut st = State::default();

@@ -59,7 +59,7 @@ fn main() -> eframe::Result {
 
     let (px, w, h) = platform::icon();
     let mut vp = egui::ViewportBuilder::default()
-        .with_title(if demo { "Parallel Download Manager (check)" } else { platform::TITLE })
+        .with_title(if demo { "Pelican Down (check)" } else { platform::TITLE })
         .with_inner_size(if demo && !matches!(screen.as_str(), "" | "simple" | "wide") { [900.0, 620.0] } else if demo && screen.is_empty() { [800.0, 440.0] } else { [1120.0, 680.0] })
         .with_min_inner_size([520.0, 320.0])
         .with_icon(egui::IconData { rgba: px, width: w, height: h });
@@ -76,7 +76,7 @@ fn main() -> eframe::Result {
     #[allow(unused_mut)]
     let mut opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
     let e2 = e.clone();
-    eframe::run_native("pdm", opts, Box::new(move |cc| {
+    eframe::run_native("pelican-down", opts, Box::new(move |cc| {
         let mut a = ui::App::new(cc, e2, shot, &screen);
         a.hide_first = tray && !demo;
         Ok(Box::new(a))

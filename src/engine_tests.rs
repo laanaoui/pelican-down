@@ -202,5 +202,7 @@ fn saved_list_comes_back() {
     e.state().items[0].pass = Secret("pw".into());
     e.save();
     let s = State::load(&d.join("s.json"));
-    assert!(s.items.len() == 1 && s.items[0].pass.0 == "pw");
+    // passwords are kept only where the system can protect them
+    let pass = if cfg!(windows) { "pw" } else { "" };
+    assert!(s.items.len() == 1 && s.items[0].pass.0 == pass);
 }

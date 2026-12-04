@@ -12,7 +12,6 @@
 
     <Icon Id="pdm.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="pdm.ico" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">

@@ -339,7 +339,7 @@ fn opt_logins(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
                 d.row = None;
             }
         });
-        quiet(ui, "Windows encrypts these passwords for your account.");
+        quiet(ui, if cfg!(windows) { "Windows encrypts these passwords for your account." } else { "PDM keeps these passwords until you exit." });
     });
 }
 

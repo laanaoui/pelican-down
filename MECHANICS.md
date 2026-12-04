@@ -19,7 +19,7 @@ Read from the original (Deep mode). Our code is our own, written from these fact
 | Sites without the bar: `*.gstatic.com media.tenor.co media*.giphy.com` | default setting | same |
 | Page script is put into every open page on each connect | background.js | once per start of the add-on |
 | Warns about other download add-ons it knows | background.js | warns about the original's own two ids, can switch it off |
-| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt; an optional helper the person installs (yt-dlp, ffmpeg) lists and fetches the versions |
+| Special handling for a few named video sites (reads their players' data, deciphers and joins the split streams) | content.js, document.js, IDMan.exe 0x426db0, 0x595e80 | not rebuilt; a helper (yt-dlp, ffmpeg, Deno), installed by itself from its makers and checked against published checksums, lists and fetches the versions |
 | Right-click: link, whole page's links, selected links, an entry on the browser's downloads page | background.js | one entry that does the first three (the person's wish) |
 
 ## Program defaults

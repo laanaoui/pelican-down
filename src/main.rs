@@ -4,6 +4,7 @@ mod demo;
 mod dialogs;
 mod engine;
 mod grabber;
+mod helper;
 mod model;
 mod net;
 mod platform;
@@ -39,6 +40,7 @@ fn main() -> eframe::Result {
             return Ok(()); // a copy is already running and took the command
         }
         e.start_ticker();
+        helper::watch(&e);
         watch_clipboard(&e);
         if !inc.show {
             server::accept(&e, inc);

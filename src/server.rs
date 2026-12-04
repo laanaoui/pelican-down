@@ -232,7 +232,7 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         if !page.starts_with("http") || !is_link(&page) {
             return reply(&mut s, 400, "{}");
         }
-        return reply(&mut s, 200, &crate::video::list(&e.opts(), &page).to_string());
+        return reply(&mut s, 200, &crate::video::list(e, &page).to_string());
     }
     if !(cli || line.starts_with("POST /add ") && ext) {
         return reply(&mut s, 403, "{}");

@@ -26,7 +26,7 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
 .bar .go { padding: 0 10px 0 8px; border-radius: 8px; font: bold 14px Arial, sans-serif; color: #e8501d }
 .go i { width: 0; height: 0; border-left: 14px solid #1fb53a; border-top: 7px solid transparent; border-bottom: 7px solid transparent }
 .bar .small { width: 16px; font: bold 13px/18px Arial, sans-serif; color: #2f4f86; text-align: center }
-.menu { margin-top: 1px; padding: 4px 8px; border-radius: 6px; box-shadow: 0 3px 10px #0003; width: max-content; max-width: 452px; max-height: 320px; overflow: auto; position: absolute; left: 4px }
+.menu { margin-top: 1px; padding: 4px 8px; border-radius: 6px; box-shadow: 0 3px 10px #0003; width: max-content; max-width: 500px; max-height: 320px; overflow: auto; position: absolute; left: 4px }
 .menu.back { left: auto; right: 0 }
 .menu button { display: block; width: 100%; padding: 3px 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px }
 .menu hr { border: 0; border-top: 1px solid #e2e5e9; margin: 4px }
@@ -147,12 +147,12 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
       const page = location.href;
       let r, t = 0;
       do {
-        if (t) { show([words("Looking for the versions of this video...")]); await new Promise(f => setTimeout(f, 700)); }
+        if (t) { show([words(r.getting ? "Setting up the video helper, once only. " + r.getting : r.getting === "" ? "Setting up the video helper, once only." : "Looking for the versions of this video...")]); if (r.getting !== undefined) t = 1; await new Promise(f => setTimeout(f, 700)); }
         r = await ask({ cmd: "video", url: page });
         if (!root || v !== video || !open || page !== location.href) return;
       } while (r && r.wait && ++t < 140);
       if (r && r.rows && r.rows.length) list.splice(0, list.length, ...r.rows);
-      else if (!list.length) return show([words(r && r.helper === false ? "This site sends picture and sound in split pieces. To download it, install the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, and look under Video helper."
+      else if (!list.length) return show([words(r && r.helper === false ? "This site sends picture and sound in split pieces. That needs the free video helper (yt-dlp): in Parallel Download Manager choose Set up the browser add-on, then Install now."
         : r && r.error ? "No version can be downloaded here. " + r.error : "This site sends the video in protected or split pieces, so there is no single file to download.")]);
     }
     const title = clean(info.title || document.title);
@@ -169,9 +169,9 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
       }), document.createElement("hr"));
     }
     list.forEach((x, k) => {
-      const t = `${k + 1}. ${title}, ${x.kind} file${x.h ? ", quality " + x.h + "p" + (x.h >= 720 ? " HD" : "") : ""}${x.note ? ", " + x.note : ""}${mb(x.size)}${x.only ? " (no sound)" : ""}`;
+      const t = `${k + 1}. ${title.length > 36 ? title.slice(0, 35).trim() + "..." : title}, ${x.kind} file${x.h ? ", quality " + x.h + "p" + (x.h >= 720 ? " HD" : "") : ""}${x.note ? ", " + x.note : ""}${mb(x.size)}${x.only ? " (no sound)" : ""}`;
       const b = button(t, "", "", () => send(x));
-      b.title = t;
+      b.title = title + ", " + t;
       nodes.push(b);
     });
     show(nodes);

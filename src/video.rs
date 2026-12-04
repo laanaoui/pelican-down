@@ -47,7 +47,7 @@ fn places() -> Vec<PathBuf> {
     v.push(platform::data_dir().join("tools"));
     v
 }
-fn find(n: &str) -> Option<PathBuf> {
+pub fn find(n: &str) -> Option<PathBuf> {
     let n = if cfg!(windows) { format!("{n}.exe") } else { n.to_string() };
     places().into_iter().map(|d| d.join(&n)).find(|f| f.is_file())
 }
@@ -124,12 +124,18 @@ fn listen(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>>
 
 /// What a page's video comes in, as the add-on's menu shows it. Answers at once
 /// with `wait` while the helper is still looking.
-pub fn list(o: &Options, page: &str) -> Value {
+pub fn list(e: &std::sync::Arc<crate::engine::Engine>, page: &str) -> Value {
+    let o = &e.opts();
     type Seen = HashMap<String, (Instant, Option<Value>)>;
     static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
     let page = page.split('#').next().unwrap_or("").to_string();
-    if !helper() {
-        return json!({ "helper": false });
+    if !crate::helper::complete() {
+        if crate::helper::retry(e) {
+            return json!({ "helper": true, "wait": true, "getting": crate::helper::note().0 });
+        }
+        if !helper() {
+            return json!({ "helper": false });
+        }
     }
     let mut g = SEEN.lock().unwrap();
     let m = g.get_or_insert_with(HashMap::new);
@@ -221,7 +227,7 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
     if let Err(e) = std::fs::create_dir_all(dir) {
         return Got::Failed(format!("Can't use the temporary folder: {e}"));
     }
-    let Some(mut c) = command(o, &p.page) else { return Got::Failed("This needs the video helper (yt-dlp). See Downloads, Set up the browser add-on.".into()) };
+    let Some(mut c) = command(o, &p.page) else { return Got::Failed("The video helper (yt-dlp) isn't installed yet. See Downloads, Set up the browser add-on.".into()) };
     c.args(["--newline", "--no-mtime", "--no-part", "--continue"]).arg("-P").arg(dir).args(["-o", "v.%(ext)s"]);
     c.args(["-R", &o.retries.to_string(), "-N", &o.conns_for(&p.page).clamp(1, 16).to_string()]);
     c.args(["--progress-template", "download:PDM %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"]);
@@ -234,7 +240,7 @@ pub fn fetch(o: &Options, p: &Pick, dir: &Path, rate: u64, cancel: &AtomicBool, 
         let h = &p.what;
         let one = format!("b[height={h}][ext=mp4]/b[height={h}]");
         if joiner() {
-            c.args(["-f", &format!("bv*[height={h}][ext=mp4]+ba[ext=m4a]/bv*[height={h}]+ba/{one}/bv*[height={h}]"), "--merge-output-format", "mp4"]);
+            c.args(["-f", &format!("bv*[height={h}][ext=mp4]+ba[ext=m4a]/bv*[height={h}]+ba/{one}/bv*[height={h}]"), "--merge-output-format", "mp4", "-S", "vcodec:h264"]);
         } else {
             c.args(["-f", &one]);
         }

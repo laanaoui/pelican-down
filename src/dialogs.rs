@@ -413,7 +413,7 @@ impl App {
             Kind::Speed(_) => ("Speed limiter".into(), vec2(360.0, 110.0)),
             Kind::Delete(..) => ("Confirm deletion".into(), vec2(420.0, 130.0)),
             Kind::Note(_) => ("Message".into(), vec2(420.0, 120.0)),
-            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 390.0)),
+            Kind::Addon => ("Browser add-on".into(), vec2(540.0, 430.0)),
             Kind::About => ("About".into(), vec2(400.0, 170.0)),
         }
     }
@@ -621,18 +621,38 @@ impl App {
                 ui.label("4. Reload the page you want to download from. This window then says Connected.");
                 ui.weak("The add-on starts this program when it is closed. Another download manager's add-on can take the same files; switch it off while using this one.");
                 ui.separator();
-                let helper = match (crate::video::helper(), crate::video::joiner()) {
-                    (true, true) => "Found. The bar lists every quality of split videos, such as YouTube's.",
-                    (true, false) => "Found, but without ffmpeg only versions that already hold picture and sound together are listed.",
-                    _ => "Not installed. YouTube and similar sites need it: install yt-dlp, and ffmpeg and Deno with it. Only save what you may.",
+                let (doing, wrong) = crate::helper::note();
+                let helper = if !doing.is_empty() {
+                    doing
+                } else if crate::helper::complete() {
+                    "Ready. The bar lists every quality of split videos, such as YouTube's.".into()
+                } else if !wrong.is_empty() {
+                    format!("Couldn't be installed. {wrong}")
+                } else {
+                    "Not installed yet. YouTube and similar sites need it.".into()
                 };
                 ui.horizontal_wrapped(|ui| {
                     ui.strong("Video helper:");
                     ui.label(helper);
+                    if !crate::helper::complete() && !crate::helper::busy() && ui.button("Install now").clicked() {
+                        if !self.opts.helper_auto {
+                            let mut o = self.opts.clone();
+                            o.helper_auto = true;
+                            self.set_opts(o);
+                        }
+                        crate::helper::install(&self.e);
+                    }
                     if ui.button("About yt-dlp").clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/yt-dlp/yt-dlp/wiki/Installation"));
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/yt-dlp/yt-dlp"));
                     }
                 });
+                let mut auto = self.opts.helper_auto;
+                if ui.checkbox(&mut auto, "Install and update the video helper (yt-dlp, ffmpeg, Deno) by itself").changed() {
+                    let mut o = self.opts.clone();
+                    o.helper_auto = auto;
+                    self.set_opts(o);
+                }
+                ui.weak("Only save videos you are allowed to.");
                 if let Err(e) = res {
                     self.open(Kind::Note(format!("Can't prepare the folder: {e}")));
                 }

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Parallel Download Manager link",
   "short_name": "PDM",
-  "version": "2.5",
+  "version": "2.6",
   "minimum_chrome_version": "111",
   "description": "Hands downloads and videos to Parallel Download Manager on this computer.",
   "permissions": ["downloads", "cookies", "contextMenus", "storage", "webRequest", "tabs", "scripting", "nativeMessaging", "management"],

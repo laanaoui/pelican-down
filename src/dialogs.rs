@@ -426,7 +426,7 @@ impl App {
             Kind::Delete(..) => ("Delete", 420.0, 140.0),
             Kind::Note(_) => ("Pelican Down", 420.0, 150.0),
             Kind::Addon => ("Browser add-on", 580.0, 480.0),
-            Kind::About => ("About", 380.0, 150.0),
+            Kind::About => ("About", 400.0, 190.0),
         };
         (t.into(), vec2(w, h))
     }
@@ -593,8 +593,39 @@ impl App {
             Kind::About => {
                 ui.label(strong(platform::TITLE, 15.0));
                 quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
-                quiet(ui, "Pelican Down is an independent program.");
-                foot(ui, |ui| !primary(ui, true, "OK"))
+                let s = crate::update::status();
+                let line = if !s.doing.is_empty() {
+                    s.doing.clone()
+                } else if s.checking {
+                    "Looking for updates...".into()
+                } else if !s.error.is_empty() {
+                    s.error.clone()
+                } else if let Some(r) = &s.newer {
+                    format!("Version {} is out.", r.version)
+                } else if s.checked {
+                    "This is the latest version.".into()
+                } else {
+                    String::new()
+                };
+                if !line.is_empty() {
+                    ui.add(Label::new(line).wrap());
+                }
+                if s.checking || crate::update::busy() {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+                }
+                let mut close = false;
+                foot(ui, |ui| {
+                    close = primary(ui, true, "OK");
+                    if let Some(r) = s.newer.as_ref().filter(|_| !crate::update::busy()) {
+                        let label = if crate::update::can_install(r) { "Update now" } else { "Open download page" };
+                        if button(ui, label) {
+                            crate::update::install(&self.e, ui.ctx());
+                        }
+                    } else if !s.checking && button(ui, "Check now") {
+                        crate::update::check(&self.e, false);
+                    }
+                    !close
+                })
             }
         }
     }

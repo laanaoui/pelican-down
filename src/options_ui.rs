@@ -156,6 +156,7 @@ impl App {
             switch_row(ui, &mut o.run_at_startup, if cfg!(windows) { "Start with Windows" } else { "Start when I log in" });
             switch_row(ui, &mut o.close_to_tray, if cfg!(windows) { "Run in the tray after close" } else { "Keep running in the Dock after close" });
             switch_row(ui, &mut o.clipboard, "Add addresses from the clipboard");
+            switch_row(ui, &mut o.update_check, "Look for new versions of Pelican Down");
         });
     }
 }

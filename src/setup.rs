@@ -197,6 +197,10 @@ pub fn run(job: Job, args: &[String], shot: Option<PathBuf>) -> eframe::Result {
             Job::Install => install(false),
             Job::Uninstall => uninstall(false),
         };
+        // an update from inside the app starts the new version when it's in place
+        if r.is_ok() && matches!(job, Job::Install) && args.iter().any(|a| a == "--start") {
+            let _ = Command::new(folder().join(EXE)).current_dir(folder()).spawn();
+        }
         std::process::exit(r.is_err() as i32);
     }
     let (px, w, h) = platform::icon();

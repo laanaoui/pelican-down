@@ -92,6 +92,10 @@
   dial-up and VPN connections before downloading.
 - **Simple and Advanced views**, an **Auto / Light / Dark** theme and four text sizes.
 - **Sounds** when a download finishes or fails, **start at login**, **shut down when done**.
+- **Updates itself:** it looks for a new version at the start and twice a day (Settings > General).
+  An **Update to …** button downloads it, checks it against the SHA-256 GitHub publishes, installs
+  it and restarts. Copies from a `.deb`, `.rpm`, `.tar.gz`, the portable zip or the disk image
+  itself open the download page instead. **Help > Check for updates** asks at once.
 - **Saved passwords are encrypted:** with Windows' own protection, with a key in the macOS
   Keychain, or with a private key file on Linux. Without protection a password is not saved.
 

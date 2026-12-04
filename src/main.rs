@@ -12,6 +12,7 @@ mod platform;
 mod server;
 mod setup;
 mod ui;
+mod update;
 mod video;
 
 use eframe::egui;
@@ -51,6 +52,7 @@ fn main() -> eframe::Result {
         }
         e.start_ticker();
         helper::watch(&e);
+        update::watch(&e);
         watch_clipboard(&e);
         if !inc.show {
             server::accept(&e, inc);

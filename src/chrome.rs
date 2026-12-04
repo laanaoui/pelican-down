@@ -37,6 +37,7 @@ impl App {
                 if look::icon_button(ui, "Settings", "Settings", true).clicked() {
                     self.act(Act::Options);
                 }
+                self.update_chip(ui);
                 // right to left: the theme sits just before Settings, then Simple/Advanced
                 let mut t = self.opts.theme;
                 if look::seg(ui, &mut t, &[(0u8, "Auto"), (1, "Light"), (2, "Dark")]) {
@@ -52,6 +53,30 @@ impl App {
                 }
             });
         });
+    }
+    /// "Update to 1.2.0" when a newer version is out; its progress while it installs.
+    fn update_chip(&mut self, ui: &mut Ui) {
+        let s = crate::update::status();
+        let Some(rel) = s.newer else { return };
+        if self.shot.is_some() {
+            return;
+        }
+        if crate::update::busy() {
+            ui.label(RichText::new(if s.doing.is_empty() { "Updating..." } else { &s.doing }).color(pal(ui).quiet));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+            return;
+        }
+        let (t, tip) = if crate::update::can_install(&rel) {
+            (format!("Update to {}", rel.version), "Download, install and restart Pelican Down".to_string())
+        } else {
+            (format!("{} is out", rel.version), "Open the download page".to_string())
+        };
+        if ui.add(Button::new(RichText::new(t).color(pal(ui).on_accent)).fill(pal(ui).accent)).on_hover_text(tip).clicked() {
+            crate::update::install(&self.e, ui.ctx());
+        }
+        if !s.error.is_empty() {
+            ui.label(RichText::new("!").color(pal(ui).bad)).on_hover_text(&s.error);
+        }
     }
     fn limit_chip(&mut self, ui: &mut Ui) {
         let p = pal(ui);
@@ -133,6 +158,10 @@ impl App {
                 act = Some(Act::Tell);
             }
             ui.separator();
+            if pick(ui, "Check for updates") {
+                crate::update::check(&self.e, false);
+                self.open(Kind::About);
+            }
             if pick(ui, "About") {
                 self.open(Kind::About);
             }

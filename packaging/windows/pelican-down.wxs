@@ -10,8 +10,8 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Pelican Down is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <Icon Id="pelican-down.ico" SourceFile="$(var.IconPath)" />
-    <Property Id="ARPPRODUCTICON" Value="pelican-down.ico" />
+    <Icon Id="PelicanDown.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="PelicanDown.ico" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
@@ -31,7 +31,7 @@
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartShortcut" Guid="9A2D6F14-C7E3-4B58-8D1A-5E0F3C7B2A96">
         <Shortcut Id="StartMenuShortcut" Name="Pelican Down" Target="[INSTALLFOLDER]pelican-down.exe"
-                  WorkingDirectory="INSTALLFOLDER" Icon="pelican-down.ico" />
+                  WorkingDirectory="INSTALLFOLDER" Icon="PelicanDown.ico" />
         <RegistryValue Root="HKCU" Key="Software\PelicanDown\Msi" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>

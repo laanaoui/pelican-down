@@ -10,8 +10,11 @@
   const sound = v => v.localName === "audio";
   const minH = v => sound(v) ? 20 : 110;
   const closed = new WeakMap(); // video -> the address it was closed for
-  let host, root, video, menu, timer, tick, open = false;
-  const CSS = `:host { all: initial }
+  let host, where, root, video, menu, timer, tick, open = false;
+  // Ad blockers hide boxes that look like pop-up ads by their inline style, so
+  // look and place are kept inside, where they also outrank a page's own rules.
+  const HOST = ":host { all: initial !important; position: fixed !important; z-index: 2147483647 !important; ";
+  const CSS = `
 .bar, .menu { font: 12px "Segoe UI", system-ui, sans-serif; color: #111; background: #fafafa; border: 1px solid #c9ced5 }
 .bar { display: flex; align-items: center; gap: 2px; padding: 1px 3px; height: 25px; box-sizing: border-box; width: max-content; background: linear-gradient(#e4eefb, #a9c3e8); border-color: #9db4d6 }
 button { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 10px }
@@ -49,12 +52,15 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   });
 
   function note(text) {
-    const b = document.createElement("div");
+    const b = document.createElement("pdm-note");
     const r = b.attachShadow({ mode: "closed" });
     const t = document.createElement("div");
     t.textContent = text;
     t.setAttribute("role", "status");
     t.style.cssText = "position:fixed;z-index:2147483647;right:16px;top:16px;max-width:320px;padding:10px 14px;background:#1c2128;color:#fff;border-radius:8px;font:13px 'Segoe UI',sans-serif";
+    const look = new CSSStyleSheet();
+    look.replaceSync(":host { all: initial !important; display: block !important }");
+    r.adoptedStyleSheets = [look];
     r.append(t);
     document.documentElement.append(b);
     setTimeout(() => b.remove(), 4000);
@@ -71,22 +77,23 @@ button:focus-visible { outline: 2px solid #0d7490; outline-offset: -2px }
   function place() {
     if (!host || !video) return;
     const r = video.getBoundingClientRect();
-    if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) { host.style.display = "none"; return; }
-    host.style.display = "block";
+    if (!video.isConnected || r.width < MIN_W || r.height < minH(video) || r.bottom < 40 || r.top > innerHeight || r.right < 60) { where.replaceSync(HOST + "display: none !important }"); return; }
     const w = host.offsetWidth || 224, tall = 25;
     // above the picture when there is room, otherwise just inside its corner
-    host.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w)) + "px";
-    host.style.top = (r.top >= tall ? r.top - tall : Math.max(4, r.top + 6)) + "px";
+    const x = Math.max(4, Math.min(innerWidth - w - 4, r.right - w));
+    const y = r.top >= tall ? r.top - tall : Math.max(4, r.top + 6);
+    where.replaceSync(`${HOST}display: block !important; left: ${x}px !important; top: ${y}px !important }`);
   }
   function build(v) {
     hide();
     video = v;
-    host = document.createElement("div");
-    host.style.cssText = "all:initial;position:fixed;z-index:2147483647";
+    host = document.createElement("pdm-bar");
+    where = new CSSStyleSheet();
+    where.replaceSync(HOST + "display: block !important }");
     root = host.attachShadow({ mode: "closed" });
     const css = new CSSStyleSheet();
     css.replaceSync(CSS);
-    root.adoptedStyleSheets = [css];
+    root.adoptedStyleSheets = [where, css];
     const bar = document.createElement("div");
     bar.className = "bar";
     const go = button("", "", "go", () => { open = !open; open ? fill() : drop(); });

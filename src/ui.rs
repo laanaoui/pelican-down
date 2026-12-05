@@ -49,6 +49,13 @@ pub struct App {
     _tray: Option<platform::Tray>,
 }
 
+/// What Help, Keyboard shortcuts shows.
+pub const SHORTCUTS: &str = if cfg!(target_os = "macos") {
+    "Cmd+N  Add a download\nCmd+Shift+N  Add a batch\nCmd+V  Add copied addresses\nCmd+R  Start the selected downloads\nCmd+.  Stop the selected downloads\nCmd+Shift+.  Stop all\nDelete or Cmd+Backspace  Delete the selected downloads\nCmd+A  Select all\nEsc  Select none, or close a window\nCmd+F  Find, F3  Find next\nCmd+,  Settings\nCmd+W  Close the window (Pelican Down keeps running)\nCmd+M  Minimize\nCmd+Q  Quit Pelican Down\nF1 or Cmd+?  These shortcuts"
+} else {
+    "Ctrl+N  Add a download\nCtrl+Shift+N  Add a batch\nCtrl+V  Add copied addresses\nCtrl+R  Start the selected downloads\nCtrl+.  Stop the selected downloads\nCtrl+Shift+.  Stop all\nDelete  Delete the selected downloads\nCtrl+A  Select all\nEsc  Select none, or close a window\nCtrl+F  Find, F3  Find next\nCtrl+,  Settings\nCtrl+W  Close the window (Pelican Down keeps running)\nCtrl+M  Minimize\nCtrl+Q  Quit Pelican Down\nF1  These shortcuts"
+};
+
 impl App {
     pub fn new(cc: &eframe::CreationContext, e: Arc<Engine>, shot: Option<PathBuf>, screen: &str) -> App {
         fonts(&cc.egui_ctx, shot.is_some());
@@ -610,6 +617,53 @@ impl App {
         }
         self.open(Kind::links(l));
     }
+    /// The usual keys, with Cmd on a Mac and Ctrl elsewhere (`command`). Text being typed keeps
+    /// its own keys (copy, paste, select all); these work everywhere else.
+    fn shortcuts(&mut self, ctx: &Context) {
+        if self.shot.is_some() {
+            return;
+        }
+        let cmd = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, k));
+        let cmd_shift = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, k));
+        // a dialog asked to end the app
+        if cmd(Key::Q) || crate::dialogs::QUIT.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.quit();
+        }
+        if cmd(Key::W) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+        if cmd(Key::M) {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+        }
+        if cmd_shift(Key::N) {
+            self.act(Act::Batch);
+        } else if cmd(Key::N) {
+            self.act(Act::Add);
+        }
+        if cmd(Key::Comma) {
+            self.act(Act::Options);
+        }
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        if cmd_shift(Key::Period) {
+            self.act(Act::StopAll);
+        } else if cmd(Key::Period) {
+            self.act(Act::Stop);
+        }
+        if cmd(Key::R) || cmd(Key::Enter) {
+            self.act(Act::Resume);
+        }
+        if cmd(Key::Backspace) {
+            self.act(Act::Delete);
+        }
+        if ctx.input(|i| i.key_pressed(Key::F1)) || cmd_shift(Key::Slash) {
+            self.open(Kind::Note(SHORTCUTS.into()));
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) && self.dialogs.is_empty() {
+            self.sel.clear();
+        }
+    }
     pub fn quit(&mut self) {
         self.quitting = true;
         self.e.exit();
@@ -712,6 +766,7 @@ impl eframe::App for App {
         if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::F)) {
             self.open(Kind::Find);
         }
+        self.shortcuts(ctx);
         let p = look::of(ctx.style().visuals.dark_mode);
         let wide = ctx.screen_rect().width();
         let edge = |fill, m| Frame::NONE.fill(fill).inner_margin(m);

@@ -107,6 +107,23 @@
 - **Saved passwords are encrypted:** with Windows' own protection, with a key in the macOS
   Keychain, or with a private key file on Linux. Without protection a password is not saved.
 
+## Keyboard shortcuts
+
+Cmd on a Mac, Ctrl on Windows and Linux. **F1** (or Settings > Shortcuts) lists them in the app.
+
+| Keys | Does |
+|---|---|
+| Cmd/Ctrl+N, Cmd/Ctrl+Shift+N | Add a download, add a batch |
+| Cmd/Ctrl+V | Add the addresses you copied |
+| Cmd/Ctrl+R, Cmd/Ctrl+. , Cmd/Ctrl+Shift+. | Start the selected, stop the selected, stop all |
+| Delete (Cmd+Backspace on a Mac) | Delete the selected downloads |
+| Cmd/Ctrl+A, Esc | Select all, select none |
+| Cmd/Ctrl+F, F3 | Find, find next |
+| Cmd/Ctrl+, | Settings |
+| Esc or Cmd/Ctrl+W | Close the window or dialog you're in (the app keeps running) |
+| Cmd/Ctrl+M | Minimize |
+| Cmd/Ctrl+Q | Quit Pelican Down, from any window |
+
 ## The browser add-on
 
 The add-on takes the downloads you choose from Chrome, Edge, Brave, Vivaldi and other Chromium

@@ -8,6 +8,9 @@ use eframe::egui::{self, *};
 use std::path::PathBuf;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 
+/// Set when Cmd/Ctrl+Q is pressed in a window of its own; the main window ends the app.
+pub static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[path = "dialogs_more.rs"]
 mod more;
 #[path = "options_ui.rs"]
@@ -394,7 +397,14 @@ impl App {
                             }
                         }
                     });
-                    if ctx.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) {
+                    // Esc or Cmd/Ctrl+W closes this window; Cmd/Ctrl+Q ends the app
+                    if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Q)) {
+                        QUIT.store(true, Ordering::SeqCst);
+                        if let Some(c) = self.e.ctx.lock().unwrap().clone() {
+                            c.request_repaint();
+                        }
+                    }
+                    if ctx.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) || ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
                         open = false;
                     }
                 });

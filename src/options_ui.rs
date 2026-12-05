@@ -226,6 +226,9 @@ impl App {
                     if button(ui, "About") {
                         self.open(Kind::About);
                     }
+                    if button(ui, "Shortcuts") {
+                        self.open(Kind::Note(crate::ui::SHORTCUTS.into()));
+                    }
                     if button(ui, "Website") {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::SITE));
                     }

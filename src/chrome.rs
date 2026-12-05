@@ -32,20 +32,19 @@ impl App {
         }
         let wide = ui.available_width();
         ui.horizontal_centered(|ui| {
-            // no gap and no padding to spare between the bar's buttons and icons
-            ui.spacing_mut().item_spacing.x = 1.0;
+            // slim controls (little padding inside them) with an even gap between them
+            ui.spacing_mut().item_spacing.x = 8.0;
             ui.spacing_mut().button_padding = vec2(6.0, 1.0);
             ui.spacing_mut().interact_size.y = 22.0;
             look::set_tight(ui, true);
-            ui.add_space(4.0 + platform::BAR_INSET);
+            ui.add_space(8.0 + platform::BAR_INSET);
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
             if wide > 720.0 {
                 ui.label(strong("Pelican Down", look::size(ui, look::CARD)));
             }
-            ui.add_space(3.0);
             self.menus(ui);
-            let (r, _) = ui.allocate_exact_size(vec2(5.0, 22.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());
             ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0_f32, p.line));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if platform::OWN_WINDOW_BUTTONS {
@@ -64,7 +63,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = gap;
                     ui.add_space(4.0);
                 } else {
-                    ui.add_space(4.0);
+                    ui.add_space(8.0);
                 }
                 if look::icon_button(ui, "Settings", "Settings", true).clicked() {
                     self.act(Act::Options);

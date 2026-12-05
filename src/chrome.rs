@@ -36,7 +36,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
             if wide > 720.0 {
-                ui.label(strong("Pelican Down", 14.0));
+                ui.label(strong("Pelican Down", look::size(ui, look::CARD)));
             }
             ui.add_space(2.0);
             self.menus(ui);
@@ -154,7 +154,7 @@ impl App {
                 self.save_opts();
             }
             let t = if on { format!("{} KB/s", self.opts.speed_kb) } else { "Limit".into() };
-            let l = ui.add(Label::new(RichText::new(t).font(look::bold(12.0))).sense(Sense::click())).on_hover_text("Set the speed limit");
+            let l = ui.add(Label::new(RichText::new(t).font(look::bold(look::size(ui, look::BODY)))).sense(Sense::click())).on_hover_text("Set the speed limit");
             if l.clicked() {
                 self.open(Kind::Speed(self.opts.speed_kb));
             }
@@ -294,7 +294,7 @@ impl App {
     pub fn head(&mut self, ui: &mut Ui, n: usize) {
         let p = pal(ui);
         ui.horizontal(|ui| {
-            ui.label(strong(self.title(), 16.0));
+            ui.label(strong(self.title(), look::size(ui, look::SECTION)));
             ui.label(RichText::new(n.to_string()).monospace().color(p.quiet));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.view == View::Grabs {
@@ -460,7 +460,7 @@ impl App {
             ui.horizontal(|ui| {
                 tile(ui, &i.category, 42.0);
                 ui.vertical(|ui| {
-                    ui.add(Label::new(strong(&i.name, 13.5)).truncate()).on_hover_text(&i.name);
+                    ui.add(Label::new(strong(&i.name, look::size(ui, look::CARD))).truncate()).on_hover_text(&i.name);
                     let (t, c) = state_word(ui, i.status);
                     look::chip(ui, t, c);
                 });
@@ -504,8 +504,8 @@ impl App {
                         ui.painter().circle_stroke(c, 9.0, Stroke::new(1.2_f32, p.line));
                     }
                 }
-                ui.painter().text(r.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, t, look::bold(12.5), p.ink);
-                ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, v, FontId::proportional(12.5), p.quiet);
+                ui.painter().text(r.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, t, look::bold(look::size(ui, look::BODY)), p.ink);
+                ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, v, FontId::proportional(look::size(ui, look::BODY)), p.quiet);
             }
             if !done {
                 look::bar(ui, part.unwrap_or(0.0), job.is_some());

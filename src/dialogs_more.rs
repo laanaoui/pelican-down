@@ -166,7 +166,7 @@ impl App {
             ui.horizontal(|ui| {
                 crate::chrome::tile(ui, &cur.category, 36.0);
                 ui.vertical(|ui| {
-                    ui.add(Label::new(strong(&cur.name, 13.5)).truncate()).on_hover_text(&cur.name);
+                    ui.add(Label::new(strong(&cur.name, look::size(ui, look::CARD))).truncate()).on_hover_text(&cur.name);
                     let (t, c) = crate::chrome::state_word(ui, cur.status);
                     crate::look::chip(ui, t, c);
                 });
@@ -587,9 +587,9 @@ fn progress_status(ui: &mut Ui, i: &Item, job: Option<&Arc<Job>>) {
     };
     let part = i.percent().or(hls.map(|(a, n)| a as f32 / n.max(1) as f32));
     card(ui, |ui| {
-        ui.add(Label::new(strong(&i.name, 13.5)).truncate()).on_hover_text(&i.url);
+        ui.add(Label::new(strong(&i.name, look::size(ui, look::CARD))).truncate()).on_hover_text(&i.url);
         ui.horizontal(|ui| {
-            ui.label(strong(part.map_or("\u{2013}".into(), |p| format!("{:.1}%", p * 100.0)), 22.0));
+            ui.label(strong(part.map_or("\u{2013}".into(), |p| format!("{:.1}%", p * 100.0)), look::size(ui, look::FIGURE)));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.add(Label::new(st).truncate()));
         });
         bar(ui, part.unwrap_or(0.0), job.is_some());

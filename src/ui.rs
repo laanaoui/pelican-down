@@ -248,7 +248,7 @@ impl App {
                         ui.add_space(6.0);
                         tile(ui, "Globe", 32.0);
                         ui.vertical(|ui| {
-                            if ui.link(strong(n, 13.0)).clicked() {
+                            if ui.link(strong(n, look::size(ui, look::CARD))).clicked() {
                                 self.open_grab(k);
                             }
                             look::quiet(ui, format!("{at}  \u{00B7}  {files} files"));
@@ -359,7 +359,7 @@ impl App {
                 glyph(ui.painter(), pic.center(), &i.category, p.accent);
                 let (part, speed, run) = self.going(&i);
                 let (word, ink) = state_word(ui, i.status);
-                let g = ui.painter().layout_no_wrap(word.into(), look::bold(11.5), ink);
+                let g = ui.painter().layout_no_wrap(word.into(), look::bold(look::size(ui, look::CAPTION)), ink);
                 let chip = Rect::from_center_size(pos2(r.right() - 18.0 - g.size().x / 2.0, r.center().y), g.size() + vec2(14.0, 5.0));
                 ui.painter().rect_filled(chip, 5.0, p.side);
                 ui.painter().galley(chip.center() - g.size() / 2.0, g, ink);
@@ -370,7 +370,7 @@ impl App {
                     let g = ui.fonts(|f| f.layout_job(lj));
                     ui.painter().galley(pos2(r.left() + 56.0, y - g.size().y / 2.0), g, c);
                 };
-                put(i.name.clone(), look::bold(self.opts.font + 0.5), r.top() + 18.0, p.ink);
+                put(i.name.clone(), look::bold(self.opts.font + look::CARD), r.top() + 18.0, p.ink);
                 let size = i.size.map(fmt_size);
                 let of = || format!("{} of {}", fmt_size(i.done), size.as_deref().unwrap_or("unknown"));
                 let t = match i.status {
@@ -379,7 +379,7 @@ impl App {
                     _ if run => format!("{}  \u{00B7}  {}/s", of(), fmt_size(speed)),
                     _ => of(),
                 };
-                put(t, FontId::proportional(self.opts.font - 0.5), r.top() + 35.0, if i.status == Status::Error { p.bad } else { p.quiet });
+                put(t, FontId::proportional(self.opts.font + look::SMALL), r.top() + 35.0, if i.status == Status::Error { p.bad } else { p.quiet });
                 if let Some(x) = part.filter(|_| i.status != Status::Complete) {
                     let full = Rect::from_min_size(pos2(r.left() + 56.0, r.bottom() - 6.0), vec2(w, 2.5));
                     ui.painter().rect_filled(full, 1.0, p.sel);

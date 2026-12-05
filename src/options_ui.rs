@@ -100,7 +100,7 @@ impl App {
             },
             |ui, d| {
                 let k = d.tab.min(8);
-                ui.label(strong(PAGES[k].1, 16.0));
+                ui.label(strong(PAGES[k].1, look::size(ui, look::SECTION)));
                 cards(ui, ("page", k), |ui| match k {
                     0 => self.opt_general(ui, &mut o),
                     1 => opt_types(ui, &mut o),
@@ -246,7 +246,36 @@ impl App {
                 }
             });
         });
+        card(ui, |ui| {
+            caption(ui, "Reset");
+            // asked twice, so one click can't undo every choice
+            let ask = Id::new("reset-settings");
+            let asking = ui.data(|d| d.get_temp::<bool>(ask).unwrap_or(false));
+            row(ui, if asking { "Reset every setting to how it came? Your categories and their folders, sign-ins and address history stay." } else { "Reset all settings to their defaults" }, 220.0, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if !asking {
+                        if button(ui, "Reset to defaults") {
+                            ui.data_mut(|d| d.insert_temp(ask, true));
+                        }
+                        return;
+                    }
+                    if button(ui, "Cancel") {
+                        ui.data_mut(|d| d.insert_temp(ask, false));
+                    }
+                    if primary(ui, true, "Reset") {
+                        *o = reset_keeping_yours(o);
+                        ui.data_mut(|d| d.insert_temp(ask, false));
+                    }
+                });
+            });
+        });
     }
+}
+
+/// Every setting back to how it came, except what the person made: categories and their folders,
+/// saved sign-ins, and the address history.
+pub fn reset_keeping_yours(o: &Options) -> Options {
+    Options { categories: o.categories.clone(), logins: o.logins.clone(), history: o.history.clone(), ..Options::default() }
 }
 
 fn opt_types(ui: &mut Ui, o: &mut Options) {
@@ -500,7 +529,7 @@ fn sub_window(ui: &mut Ui, d: &mut OptD, o: &mut Options) {
             Sub::Conn(_, s, _) => ("Server", !s.trim().is_empty() && !s.trim().contains(char::is_whitespace)),
             Sub::Login(_, l) => ("Sign-in", !l.site.trim().is_empty()),
         };
-        ui.label(strong(title, 15.0));
+        ui.label(strong(title, look::size(ui, look::SECTION)));
         match s {
             Sub::Cat(_, c) => {
                 field(ui, "Name", &mut c.name);
@@ -598,7 +627,7 @@ impl App {
                 let limit = d.sel >= d.qs.len();
                 let title = if limit { "Download limit".to_string() } else { d.qs[d.sel].name.clone() };
                 ui.horizontal(|ui| {
-                    ui.label(strong(&title, 16.0));
+                    ui.label(strong(&title, look::size(ui, look::SECTION)));
                     if !limit {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| seg(ui, &mut d.tab, &[(0, "Times"), (1, "Files")]));
                     }
@@ -640,7 +669,7 @@ impl App {
             let mut done = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)).then_some(false);
             Modal::new(Id::new("newq")).show(ui.ctx(), |ui| {
                 ui.set_width(300.0);
-                ui.label(strong("Add queue", 15.0));
+                ui.label(strong("Add queue", look::size(ui, look::SECTION)));
                 field(ui, "Name", name);
                 foot(ui, |ui| {
                     let ok = !name.trim().is_empty() && !d.qs.iter().any(|q| q.name == *name);

@@ -2,6 +2,11 @@
 
 ## Not released yet
 
+- Text is one family and one scale everywhere: every title, name, label, tag and figure follows
+  the text size chosen in Settings (the design reference's steps from the body size), instead of
+  40 fixed sizes that stayed put.
+- Settings, General, **Reset**: puts every setting back to how it came, after asking. Categories
+  and their folders, sign-ins and the address history stay.
 - The app icon is the standard size on every system. macOS: Apple's icon grid (the tile 824 of
   1024, centred, with a soft shadow), so it no longer looks bigger than other apps in the Dock.
   Windows and Linux: a slight border on the large icons. The browser add-on: Chrome's 16 px

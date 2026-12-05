@@ -224,3 +224,14 @@ fn old_text_sizes_move_to_the_new_scale() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn reset_keeps_what_the_person_made() {
+    let mut o = Options { theme: 2, font: 17.0, speed_on: true, history: vec!["https://example.com/a.zip".into()], ..Default::default() };
+    o.categories[0].dir = std::path::PathBuf::from("/somewhere/else");
+    let r = crate::dialogs::options_ui::reset_keeping_yours(&o);
+    let d = Options::default();
+    assert_eq!((r.theme, r.font, r.speed_on), (d.theme, d.font, d.speed_on));
+    assert_eq!(r.history, o.history);
+    assert_eq!(r.categories[0].dir, o.categories[0].dir);
+}

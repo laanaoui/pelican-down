@@ -14,7 +14,7 @@ pub static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 #[path = "dialogs_more.rs"]
 mod more;
 #[path = "options_ui.rs"]
-mod options_ui;
+pub(crate) mod options_ui;
 pub use more::{links_in, refresh_addon};
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
@@ -516,7 +516,7 @@ impl App {
                     ui.horizontal(|ui| {
                         crate::chrome::tile(ui, &i.category, 36.0);
                         ui.vertical(|ui| {
-                            ui.add(Label::new(strong(&i.name, 13.5)).truncate()).on_hover_text(&i.url);
+                            ui.add(Label::new(strong(&i.name, look::size(ui, look::CARD))).truncate()).on_hover_text(&i.url);
                             quiet(ui, i.size.map(fmt_size).unwrap_or_default());
                         });
                     });
@@ -621,7 +621,7 @@ impl App {
             Kind::Addon => self.addon(ui),
             Kind::Update(v) => self.update_box(ui, v),
             Kind::About => {
-                ui.label(strong(platform::TITLE, 15.0));
+                ui.label(strong(platform::TITLE, look::size(ui, look::SECTION)));
                 quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
                 let s = crate::update::status();
                 let line = if !s.doing.is_empty() {
@@ -664,7 +664,7 @@ impl App {
     fn update_box(&mut self, ui: &mut Ui, version: &str) -> bool {
         let s = crate::update::status();
         let rel = s.newer.clone();
-        ui.label(strong(format!("Pelican Down {version} is out"), 15.0));
+        ui.label(strong(format!("Pelican Down {version} is out"), look::size(ui, look::SECTION)));
         quiet(ui, format!("You have version {}.", env!("CARGO_PKG_VERSION")));
         let can = rel.as_ref().is_some_and(crate::update::can_install);
         let busy = crate::update::busy();
@@ -717,7 +717,7 @@ impl App {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                 look::glyph(ui.painter(), r.center(), mark, ink);
-                ui.add(Label::new(strong(text, 13.0)).wrap());
+                ui.add(Label::new(strong(text, look::size(ui, look::CARD))).wrap());
             });
             let rival = crate::server::RIVAL.lock().unwrap().clone();
             if !rival.is_empty() {

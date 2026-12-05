@@ -153,6 +153,19 @@ pub fn theme(ctx: &Context, mode: u8, size: f32) {
     });
 }
 
+/// The type scale of the design reference, as steps from the body text, so every size follows the
+/// text size chosen in Settings (Normal: body 14, card 15, section 17, caption 11).
+pub const CAPTION: f32 = -3.0;
+pub const SMALL: f32 = -1.0;
+pub const BODY: f32 = 0.0;
+pub const CARD: f32 = 1.0;
+pub const SECTION: f32 = 3.0;
+/// A big number (a download's percentage).
+pub const FIGURE: f32 = 8.0;
+/// A size on the scale: the body text's size plus `step`.
+pub fn size(ui: &Ui, step: f32) -> f32 {
+    TextStyle::Body.resolve(ui.style()).size + step
+}
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
@@ -181,11 +194,11 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// The quiet caption of a card.
 pub fn caption(ui: &mut Ui, t: &str) {
     let c = pal(ui).quiet;
-    ui.label(strong(t, 12.5).color(c));
+    ui.label(strong(t, size(ui, BODY)).color(c));
 }
 /// A small status label on a grey tile.
 pub fn chip(ui: &mut Ui, t: &str, c: Color32) {
-    Frame::NONE.fill(pal(ui).side).corner_radius(5).inner_margin(Margin::symmetric(7, 2)).show(ui, |ui| ui.label(strong(t, 11.5).color(c)));
+    Frame::NONE.fill(pal(ui).side).corner_radius(5).inner_margin(Margin::symmetric(7, 2)).show(ui, |ui| ui.label(strong(t, size(ui, CAPTION)).color(c)));
 }
 /// The one main button of a window.
 pub fn primary(ui: &mut Ui, on: bool, t: &str) -> bool {
@@ -216,12 +229,12 @@ pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, v: &mut T, all: &[(T, &str)]) -> b
     let mut ch = false;
     Frame::NONE.fill(p.side).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::same(1)).show(ui, |ui| {
         // left to right, in any row
-        let wide: f32 = all.iter().map(|(k, t)| ui.painter().layout_no_wrap(t.to_string(), if v == k { bold(12.0) } else { FontId::proportional(12.0) }, p.ink).size().x + 20.0).sum();
+        let wide: f32 = all.iter().map(|(k, t)| ui.painter().layout_no_wrap(t.to_string(), if v == k { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) }, p.ink).size().x + 20.0).sum();
         ui.allocate_ui_with_layout(vec2(wide, 24.0), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             for (k, t) in all {
                 let on = v == k;
-                let font = if on { bold(12.0) } else { FontId::proportional(12.0) };
+                let font = if on { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) };
                 let g = ui.painter().layout_no_wrap(t.to_string(), font, if on { p.ink } else { p.quiet });
                 let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 20.0, 24.0), Sense::click());
                 resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, *t));
@@ -314,7 +327,7 @@ pub fn nav(ui: &mut Ui, icon: &str, t: &str, sel: bool, dot: bool) -> Response {
     if dot {
         ui.painter().circle_filled(pos2(r.right() - 12.0, r.center().y), 3.0, p.accent);
     }
-    let font = if sel { bold(12.5) } else { FontId::proportional(12.5) };
+    let font = if sel { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) };
     let mut lj = text::LayoutJob::simple_singleline(t.into(), font, ink);
     lj.wrap = text::TextWrapping::truncate_at_width((r.width() - 54.0).max(10.0));
     let g = ui.fonts(|f| f.layout_job(lj));
@@ -337,7 +350,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str, on: bool) -> Response {
 pub fn tool(ui: &mut Ui, icon: &str, t: &str, on: bool, small: bool) -> Response {
     let p = pal(ui);
     let ink = if on { p.ink } else { p.quiet.gamma_multiply(0.6) };
-    let g = ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(12.0), ink);
+    let g = ui.painter().layout_no_wrap(t.to_string(), FontId::proportional(size(ui, BODY)), ink);
     let w = if small { 30.0 } else { g.size().x + 40.0 };
     let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), if on { Sense::click() } else { Sense::hover() });
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, on, t));
@@ -407,7 +420,7 @@ pub fn table(ui: &mut Ui, id: &str, h: f32, cols: &[(&str, f32)], n: usize, sel:
     let w = ui.available_width();
     let all: f32 = cols.iter().map(|c| c.1).sum();
     let text = |ui: &Ui, r: Rect, t: String, c: Color32| {
-        let mut lj = text::LayoutJob::simple_singleline(t, FontId::proportional(12.0), c);
+        let mut lj = text::LayoutJob::simple_singleline(t, FontId::proportional(size(ui, BODY)), c);
         lj.wrap = text::TextWrapping::truncate_at_width((r.width() - 10.0).max(1.0));
         let g = ui.fonts(|f| f.layout_job(lj));
         ui.painter().galley(pos2(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, c);

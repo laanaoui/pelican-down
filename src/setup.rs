@@ -247,18 +247,18 @@ impl eframe::App for Window {
                 mark(ui.painter(), r, p);
                 ui.vertical(|ui| {
                     ui.add_space(1.0);
-                    ui.label(strong(NAME, 16.0));
+                    ui.label(strong(NAME, look::size(ui, look::SECTION)));
                     quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
                 });
             });
             ui.add_space(8.0);
             card(ui, |ui| match (&answer, install) {
                 (Some(Ok(())), true) => {
-                    ui.label(strong("Pelican Down is installed.", 13.0));
+                    ui.label(strong("Pelican Down is installed.", look::size(ui, look::CARD)));
                     quiet(ui, "You can find it in the Start menu.");
                 }
                 (Some(Ok(())), false) => {
-                    ui.label(strong("Pelican Down is uninstalled.", 13.0));
+                    ui.label(strong("Pelican Down is uninstalled.", look::size(ui, look::CARD)));
                     quiet(ui, "Your downloaded files are not changed.");
                 }
                 (_, true) => {

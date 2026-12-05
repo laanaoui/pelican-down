@@ -205,3 +205,22 @@ fn saved_list_comes_back() {
     // kept protected, and read back
     assert!(s.items.len() == 1 && s.items[0].pass.0 == "pw");
 }
+
+#[test]
+fn old_text_sizes_move_to_the_new_scale() {
+    let d = std::env::temp_dir().join(format!("pd-font-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&d);
+    for (old, new) in [(11.0, 13.0), (12.0, 14.0), (14.0, 15.0), (16.0, 17.0)] {
+        let mut j = serde_json::to_value(State::default()).unwrap();
+        j["options"]["font"] = serde_json::json!(old);
+        j["options"].as_object_mut().unwrap().remove("font_scale");
+        let f = d.join("s.json");
+        std::fs::write(&f, j.to_string()).unwrap();
+        let s = State::load(&f);
+        assert_eq!((s.options.font, s.options.font_scale), (new, 1), "{old}");
+        // read again: already on the new scale, so it stays
+        std::fs::write(&f, serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(State::load(&f).options.font, new);
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

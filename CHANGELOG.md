@@ -1,5 +1,15 @@
 # Changes
 
+## Not released yet
+
+### Look
+- New type and colours after the Craft Anything design reference: **Figtree** for text (Regular,
+  Medium, Semibold) and **JetBrains Mono** for sizes, dates and addresses, carried inside the app
+  so Windows, macOS and Linux look the same.
+- Studio Light (warm near-white) and Studio (graphite) themes; one blue, lighter as text on dark.
+- Text sizes Small 13, Normal 14 (new default), Large 15, Extra large 17; your earlier choice moves
+  to the matching new size. Corners: 6 for controls, 8 for cards, dialogs and menus.
+
 ## 1.4.1
 
 - Settings, General, Updates: **Website**, **Shortcuts** and **About** are on their own row below

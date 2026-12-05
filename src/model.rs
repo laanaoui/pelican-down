@@ -216,6 +216,10 @@ pub struct Options {
     /// 0 = like the system, 1 = light, 2 = dark.
     pub theme: u8,
     pub font: f32,
+    /// Which text size scale `font` is on: 0 the old one (11, 12, 14, 16), 1 the design
+    /// reference's (13, 14, 15, 17). Lists saved before have no value, so they read as 0.
+    #[serde(default)]
+    pub font_scale: u8,
     pub cols: [bool; 8],
     pub browsers: Vec<(String, bool)>,
     pub prevent_key: String,
@@ -272,7 +276,7 @@ impl Default for Options {
             proxy_user: String::new(), proxy_pass: Secret::default(), proxy_skip: "localhost,127.0.0.1".into(),
             logins: vec![], dial_entry: String::new(), dial_user: String::new(), dial_pass: Secret::default(),
             sound_done: String::new(), sound_done_on: false, sound_fail: String::new(), sound_fail_on: false,
-            sound_queue: String::new(), sound_queue_on: false, speed_on: false, speed_kb: 512, dark: true, theme: 0, font: 12.0, cols: [true; 8],
+            sound_queue: String::new(), sound_queue_on: false, speed_on: false, speed_kb: 512, dark: true, theme: 0, font: 14.0, font_scale: 1, cols: [true; 8],
             browsers: ["Google Chrome", "Microsoft Edge", "Opera", "Other Chromium browsers"].iter().map(|b| (b.to_string(), true)).collect(),
             prevent_key: "Alt".into(), force_key: "Ctrl".into(), link_menu: true, panels: true, video_ready: true, video_ready_after: 0, helper_auto: true, update_check: true, update_skip: String::new(), history: vec![], skip_addrs: String::new(), quota_warn: true, queue_panel: true, ignore_modified: false,
             dup_link: 0, proxy_retry: true, proxy_script: String::new(), proxy_http: true, proxy_https: true, ftp_pasv: true,
@@ -364,6 +368,11 @@ impl State {
                     }
                 }
                 s.short_names();
+                // the text sizes moved to a new scale: each old choice becomes the same choice
+                if s.options.font_scale == 0 {
+                    s.options.font = match s.options.font as u32 { 0..=11 => 13.0, 12..=13 => 14.0, 14..=15 => 15.0, _ => 17.0 };
+                    s.options.font_scale = 1;
+                }
                 s
             }
             Err(_) => {

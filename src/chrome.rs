@@ -136,7 +136,7 @@ impl App {
         } else {
             (format!("{} is out", rel.version), "Open the download page".to_string())
         };
-        if ui.add(Button::new(RichText::new(t).color(pal(ui).on_accent)).fill(pal(ui).accent)).on_hover_text(tip).clicked() {
+        if ui.add(Button::new(RichText::new(t).color(pal(ui).on_accent)).fill(pal(ui).brand)).on_hover_text(tip).clicked() {
             crate::update::install(&self.e, ui.ctx());
         }
         if !s.error.is_empty() {
@@ -409,7 +409,7 @@ impl App {
                     let on = !self.entry.trim().is_empty() && !bad;
                     let (b, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), if on { Sense::click() } else { Sense::hover() });
                     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, on, "Add download"));
-                    ui.painter().rect_filled(b, 7.0, if on { p.accent } else { p.side });
+                    ui.painter().rect_filled(b, 6.0, if on { p.brand } else { p.side });
                     look::glyph(ui.painter(), b.center(), "Lower", if on { p.on_accent } else { p.quiet });
                     if (resp.on_hover_text("Add download").clicked() || enter) && on {
                         let l = crate::grabber::find_links(&std::mem::take(&mut self.entry));

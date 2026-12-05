@@ -30,6 +30,14 @@ app's colour, saturated rounded app tiles. Motion: `.reveal` elements rise into 
 (site.js adds `.motion` only when the visitor allows motion), a slow marquee, the parts animation
 starts when seen; all of it stops under `prefers-reduced-motion`.
 
+## App look
+
+The app follows the Craft Anything design reference (`/Users/myominnoo/Documents/craft-anything-design.md`):
+Figtree Regular/Medium/Semibold (static instances of the variable font, in `assets/fonts/`, made with
+`fonttools varLib.instancer`) and JetBrains Mono; Studio Light and Studio colours in `src/look.rs`
+(`accent` is the blue as ink, `brand` the blue that fills a main button); text sizes 13/14/15/17;
+corners 6 for controls and 8 for cards, dialogs and menus.
+
 ## Pelican Suite identity
 
 - The product family is **Pelican Suite**: **Pelican Launcher**, **Pelican Down**, **Pelican Stats**, and **Pelican Field**.

@@ -296,7 +296,10 @@ The video helper's programs come from their own projects:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) (builds by
 [yt-dlp](https://github.com/yt-dlp/FFmpeg-Builds) and [martin-riedl.de](https://ffmpeg.martin-riedl.de))
 and [Deno](https://deno.com); Pelican Down downloads them, it doesn't bundle them. The app is
-built with [egui](https://github.com/emilk/egui) and [reqwest](https://github.com/seanmonstar/reqwest).
+built with [egui](https://github.com/emilk/egui) and [reqwest](https://github.com/seanmonstar/reqwest). It
+carries the [Figtree](https://github.com/erikdkennedy/figtree) and
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts, both under the SIL Open Font
+License ([`assets/fonts/`](assets/fonts/)).
 
 <p align="center">
   <img src="browser-addon/icon48.png" alt="" width="28"><br>

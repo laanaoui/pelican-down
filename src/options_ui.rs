@@ -152,7 +152,7 @@ impl App {
         card(ui, |ui| {
             caption(ui, "View");
             pick_theme(ui, &mut o.theme);
-            row(ui, "Text size", 300.0, |ui| seg(ui, &mut o.font, &[(11.0, "Small"), (12.0, "Normal"), (14.0, "Large"), (16.0, "Extra large")]));
+            row(ui, "Text size", 300.0, |ui| seg(ui, &mut o.font, &[(13.0, "Small"), (14.0, "Normal"), (15.0, "Large"), (17.0, "Extra large")]));
             row(ui, "Buttons", 220.0, |ui| seg(ui, &mut o.big_toolbar, &[(true, "Icon and word"), (false, "Icon only")]));
             let sorts: [(Option<(usize, bool)>, &str); 6] = [(None, "Date added"), (Some((0, true)), "Name"), (Some((2, true)), "Size"), (Some((3, true)), "Status"), (Some((6, true)), "Last try"), (Some((7, true)), "Note")];
             let now = sorts.iter().find(|s| s.0.map(|x| x.0) == self.sort.map(|x| x.0)).map_or("Date added", |s| s.1);

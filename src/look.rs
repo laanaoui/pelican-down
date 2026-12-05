@@ -3,8 +3,14 @@ use eframe::egui::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Segoe UI first; the bigger fonts for other scripts follow a moment later, so
-/// the window opens at once. A check picture waits for all of them.
+/// Figtree (Regular, Medium, Semibold) for text and JetBrains Mono for numbers and addresses,
+/// carried inside the program so every system shows the same letters. Windows' own fonts follow
+/// for scripts Figtree doesn't have; the bigger ones load a moment later, so the window opens at
+/// once. A check picture waits for all of them.
+const FIGTREE: &[u8] = include_bytes!("../assets/fonts/Figtree-Regular.ttf");
+const FIGTREE_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Figtree-Medium.ttf");
+const FIGTREE_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Figtree-SemiBold.ttf");
+const JETBRAINS_MONO: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 pub fn fonts(ctx: &Context, wait: bool) {
     const OWN: [&str; 2] = ["segoeui.ttf", "seguisym.ttf"];
     const ALL: [&str; 6] = ["segoeui.ttf", "mmrtext.ttf", "seguisym.ttf", "leelawui.ttf", "malgun.ttf", "msyh.ttc"];
@@ -20,23 +26,31 @@ pub fn fonts(ctx: &Context, wait: bool) {
 }
 fn load(names: &[&str]) -> FontDefinitions {
     let mut f = FontDefinitions::default();
+    for (n, b) in [("figtree", FIGTREE), ("figtree-medium", FIGTREE_MEDIUM), ("figtree-semibold", FIGTREE_SEMIBOLD), ("jetbrains-mono", JETBRAINS_MONO)] {
+        f.font_data.insert(n.into(), Arc::new(FontData::from_static(b)));
+    }
     let dir = PathBuf::from(std::env::var("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let put = |f: &mut FontDefinitions, n: &str| match std::fs::read(dir.join(n)) {
-        Ok(b) => {
+        Ok(b) if cfg!(windows) => {
             f.font_data.insert(n.into(), Arc::new(FontData::from_owned(b)));
             true
         }
-        Err(_) => false,
+        _ => false,
     };
-    let own: Vec<String> = names.iter().filter(|n| put(&mut f, n)).map(|n| n.to_string()).collect();
+    // Figtree first; the system's fonts after it, for other scripts and symbols
+    let mut own: Vec<String> = vec!["figtree".into()];
+    own.extend(names.iter().filter(|n| put(&mut f, n)).map(|n| n.to_string()));
     f.families.entry(FontFamily::Proportional).or_default().splice(0..0, own);
-    let mut bold = f.families[&FontFamily::Proportional].clone();
-    if put(&mut f, "seguisb.ttf") {
-        bold.insert(0, "seguisb.ttf".into());
+    let rest = f.families[&FontFamily::Proportional][1..].to_vec();
+    for (family, first) in [("bold", "figtree-semibold"), ("medium", "figtree-medium")] {
+        let mut v = vec![first.to_string()];
+        v.extend(rest.iter().cloned());
+        f.families.insert(FontFamily::Name(family.into()), v);
     }
-    f.families.insert(FontFamily::Name("bold".into()), bold);
+    let mono = f.families.entry(FontFamily::Monospace).or_default();
+    mono.insert(0, "jetbrains-mono".into());
     if put(&mut f, "consola.ttf") {
-        f.families.entry(FontFamily::Monospace).or_default().insert(0, "consola.ttf".into());
+        f.families.entry(FontFamily::Monospace).or_default().insert(1, "consola.ttf".into());
     }
     f
 }
@@ -52,6 +66,8 @@ pub struct Pal {
     pub sel: Color32,
     pub hover: Color32,
     pub accent: Color32,
+    /// The blue a main button is filled with (white text on it).
+    pub brand: Color32,
     pub on_accent: Color32,
     pub bubble: Color32,
     pub good: Color32,
@@ -61,13 +77,16 @@ pub struct Pal {
 const fn c(n: u32) -> Color32 {
     Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
 }
+// The Studio Light and Studio (dark) themes of the design reference: canvas, chrome for the side
+// list and title bar, cards, edges, two text greys, and one blue. `accent` is the blue as ink
+// (lighter on dark); `brand` is the blue that fills a main button, with white on it.
 const LIGHT: Pal = Pal {
-    page: c(0xf2f1ee), side: c(0xe9e8e4), card: c(0xfaf9f7), line: c(0xcecdcb), ink: c(0x111113), quiet: c(0x5c5c58), sel: c(0xdbdad7), hover: c(0xe3e2de),
-    accent: c(0x1659c4), on_accent: c(0xffffff), bubble: c(0xdde5f0), good: c(0x1a7f37), warn: c(0x8a5a00), bad: c(0xb42318),
+    page: c(0xf2f1ee), side: c(0xe9e8e4), card: c(0xfaf9f7), line: c(0xcecdcb), ink: c(0x101014), quiet: c(0x5d5c5e), sel: c(0xdbdad8), hover: c(0xe4e4e1),
+    accent: c(0x1659c4), brand: c(0x1659c4), on_accent: c(0xffffff), bubble: c(0xdfe8f9), good: c(0x127536), warn: c(0x9a6700), bad: c(0xb3261e),
 };
 const DARK: Pal = Pal {
-    page: c(0x1c1c1a), side: c(0x151514), card: c(0x242422), line: c(0x3d3d3a), ink: c(0xececea), quiet: c(0xa6a6a1), sel: c(0x353532), hover: c(0x2d2d2a),
-    accent: c(0x6c9cf5), on_accent: c(0x10131a), bubble: c(0x22304a), good: c(0x5cc27a), warn: c(0xd9a441), bad: c(0xff8c82),
+    page: c(0x121316), side: c(0x101014), card: c(0x1b1c1f), line: c(0x343436), ink: c(0xf2f1ee), quiet: c(0x8d8d8d), sel: c(0x333437), hover: c(0x2a2b2e),
+    accent: c(0x74aaff), brand: c(0x1659c4), on_accent: c(0xffffff), bubble: c(0x1d2f4f), good: c(0x5bbf8f), warn: c(0xe0a23a), bad: c(0xff6259),
 };
 pub fn pal(ui: &Ui) -> &'static Pal {
     of(ui.visuals().dark_mode)
@@ -86,8 +105,9 @@ pub fn theme(ctx: &Context, mode: u8, size: f32) {
         x.extreme_bg_color = p.card;
         x.faint_bg_color = p.card;
         x.window_stroke = line(p.line);
-        x.window_corner_radius = CornerRadius::same(12);
-        x.menu_corner_radius = CornerRadius::same(10);
+        // corners: 8 for cards, dialogs and menus, 6 for controls
+        x.window_corner_radius = CornerRadius::same(8);
+        x.menu_corner_radius = CornerRadius::same(8);
         x.selection.bg_fill = p.bubble;
         x.selection.stroke = line(p.accent);
         x.hyperlink_color = p.accent;
@@ -108,23 +128,24 @@ pub fn theme(ctx: &Context, mode: u8, size: f32) {
             s.bg_fill = fill;
             s.bg_stroke = line(edge);
             s.fg_stroke = line(p.ink);
-            s.corner_radius = CornerRadius::same(8);
+            s.corner_radius = CornerRadius::same(6);
             s.expansion = 0.0;
         }
-        x.popup_shadow = Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(30) };
+        x.popup_shadow = Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(if t == Theme::Dark { 120 } else { 20 }) };
         x.window_shadow = x.popup_shadow;
         ctx.set_visuals_of(t, x);
     }
     ctx.set_theme(match mode { 0 => ThemePreference::System, 2 => ThemePreference::Dark, _ => ThemePreference::Light });
     ctx.all_styles_mut(|s| {
-        for (t, n) in [(TextStyle::Body, size), (TextStyle::Button, size), (TextStyle::Small, size - 1.0), (TextStyle::Monospace, size - 0.5)] {
+        // the type scale: body, small (one step down), code (JetBrains Mono, a little smaller)
+        for (t, n) in [(TextStyle::Body, size), (TextStyle::Button, size), (TextStyle::Small, size - 1.0), (TextStyle::Monospace, size - 1.5)] {
             let f = if t == TextStyle::Monospace { FontFamily::Monospace } else { FontFamily::Proportional };
             s.text_styles.insert(t, FontId::new(n, f));
         }
-        s.text_styles.insert(TextStyle::Heading, FontId::new(size + 2.5, FontFamily::Name("bold".into())));
-        s.spacing.item_spacing = vec2(8.0, 7.0);
-        s.spacing.button_padding = vec2(11.0, 4.5);
-        s.spacing.interact_size.y = 26.0;
+        s.text_styles.insert(TextStyle::Heading, FontId::new(size + 4.0, FontFamily::Name("bold".into())));
+        s.spacing.item_spacing = vec2(8.0, 8.0);
+        s.spacing.button_padding = vec2(12.0, 5.0);
+        s.spacing.interact_size.y = 28.0;
         s.spacing.menu_margin = Margin::same(6);
         s.spacing.combo_width = 120.0;
         s.interaction.selectable_labels = false;
@@ -169,8 +190,9 @@ pub fn chip(ui: &mut Ui, t: &str, c: Color32) {
 /// The one main button of a window.
 pub fn primary(ui: &mut Ui, on: bool, t: &str) -> bool {
     let p = pal(ui);
-    let (fill, ink) = if on { (p.accent, p.on_accent) } else { (p.sel, p.quiet) };
-    ui.add_enabled(on, Button::new(strong(t, 12.5).color(ink)).fill(fill).stroke(Stroke::NONE).min_size(vec2(84.0, 28.0))).clicked()
+    let (fill, ink) = if on { (p.brand, p.on_accent) } else { (p.sel, p.quiet) };
+    let size = TextStyle::Button.resolve(ui.style()).size;
+    ui.add_enabled(on, Button::new(strong(t, size).color(ink)).fill(fill).stroke(Stroke::NONE).min_size(vec2(84.0, 28.0))).clicked()
 }
 pub fn button(ui: &mut Ui, t: &str) -> bool {
     button_if(ui, true, t)

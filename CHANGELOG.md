@@ -1,5 +1,14 @@
 # Changes
 
+## 1.4.0
+
+### Updates
+- When a new version is out, a window pops up by itself and asks: **Install and restart**,
+  **Later** (asks again the next time Pelican Down starts) or **Skip this version** (a later
+  version is offered again). On Windows (setup), macOS (app in a folder) and Linux (AppImage) it
+  installs and restarts; copies updated by hand get **Open download page**.
+- The **Update to …** button in the title bar and **Check for updates** in Settings work as before.
+
 ## 1.3.0
 
 ### Closing the window

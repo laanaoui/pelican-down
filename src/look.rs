@@ -154,7 +154,7 @@ pub fn theme(ctx: &Context, mode: u8, size: f32) {
 }
 
 /// The type scale of the design reference, as steps from the body text, so every size follows the
-/// text size chosen in Settings (Normal: body 14, card 15, section 17, caption 11).
+/// text size chosen in Settings (Normal: body 13, card 14, section 16, caption 10).
 pub const CAPTION: f32 = -3.0;
 pub const SMALL: f32 = -1.0;
 pub const BODY: f32 = 0.0;

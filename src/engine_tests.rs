@@ -210,14 +210,21 @@ fn saved_list_comes_back() {
 fn old_text_sizes_move_to_the_new_scale() {
     let d = std::env::temp_dir().join(format!("pd-font-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&d);
-    for (old, new) in [(11.0, 13.0), (12.0, 14.0), (14.0, 15.0), (16.0, 17.0)] {
+    // (scale it was saved on, size, size now): the first scale, then version 1.4.2's
+    for (scale, old, new) in [
+        (None, 11.0, 12.0), (None, 12.0, 13.0), (None, 14.0, 14.0), (None, 16.0, 16.0),
+        (Some(1), 13.0, 12.0), (Some(1), 14.0, 13.0), (Some(1), 15.0, 14.0), (Some(1), 17.0, 16.0),
+    ] {
         let mut j = serde_json::to_value(State::default()).unwrap();
         j["options"]["font"] = serde_json::json!(old);
-        j["options"].as_object_mut().unwrap().remove("font_scale");
+        match scale {
+            Some(n) => j["options"]["font_scale"] = serde_json::json!(n),
+            None => { j["options"].as_object_mut().unwrap().remove("font_scale"); }
+        }
         let f = d.join("s.json");
         std::fs::write(&f, j.to_string()).unwrap();
         let s = State::load(&f);
-        assert_eq!((s.options.font, s.options.font_scale), (new, 1), "{old}");
+        assert_eq!((s.options.font, s.options.font_scale), (new, 2), "{scale:?} {old}");
         // read again: already on the new scale, so it stays
         std::fs::write(&f, serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(State::load(&f).options.font, new);

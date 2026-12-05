@@ -37,7 +37,7 @@ The app follows the Craft Anything design reference, kept in this repository at
 themes' colours, UX patterns); read it before changing the look of the app or the website:
 Figtree Regular/Medium/Semibold (static instances of the variable font, in `assets/fonts/`, made with
 `fonttools varLib.instancer`) and JetBrains Mono; Studio Light and Studio colours in `src/look.rs`
-(`accent` is the blue as ink, `brand` the blue that fills a main button); text sizes 13/14/15/17;
+(`accent` is the blue as ink, `brand` the blue that fills a main button); text sizes 12/13/14/16 (13 by default; every other size is a step from it, `look::size`);
 corners 6 for controls and 8 for cards, dialogs and menus.
 
 ## Pelican Suite identity

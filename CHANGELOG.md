@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- Smaller text by default: Normal is 13 (was 14). The choices in Settings are Small 12, Normal 13,
+  Large 14 and Extra large 16; your earlier choice moves to the same choice on this scale.
 - Text is one family and one scale everywhere: every title, name, label, tag and figure follows
   the text size chosen in Settings (the design reference's steps from the body size), instead of
   40 fixed sizes that stayed put.

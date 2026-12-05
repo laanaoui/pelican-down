@@ -97,7 +97,7 @@
   under **More** above the list; the view choices (text size, buttons, sorting, columns, panels)
   are in Settings > General > View.
 - **Simple and Advanced views**, a theme switch with three icons (half circle: follow the system,
-  sun: light, moon: dark) and four text sizes.
+  sun: light, moon: dark) and four text sizes (Small 12, Normal 13 by default, Large 14, Extra large 16).
 - **Sounds** when a download finishes or fails, **start at login**, **shut down when done**.
 - **Updates itself:** it looks for a new version at the start and twice a day (Settings > General).
   When there is one, a window pops up by itself: **Install and restart**, **Later** (asks again

@@ -6,6 +6,10 @@ use std::sync::Arc;
 pub fn state() -> State {
     let mut s = State::default();
     s.options.close_to_tray = false;
+    // check pictures at another text size: PELICAN_DOWN_FONT=16
+    if let Some(f) = std::env::var("PELICAN_DOWN_FONT").ok().and_then(|f| f.parse::<f32>().ok()).filter(|f| (8.0..=32.0).contains(f)) {
+        s.options.font = f;
+    }
     let base = now() - 4 * 86_400;
     let names = [
         "sketch-tool-setup.exe", "code-helper-x64.exe", "game-client.exe", "graphics-driver.exe", "chat-setup.exe", "cloud-drive.exe", "yearly-report.pdf", "office-tools.exe",

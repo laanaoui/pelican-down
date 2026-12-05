@@ -1,5 +1,10 @@
 # Changes
 
+## 1.4.1
+
+- Settings, General, Updates: **Website**, **Shortcuts** and **About** are on their own row below
+  the version, apart from **Check for updates**.
+
 ## 1.4.0
 
 ### Updates

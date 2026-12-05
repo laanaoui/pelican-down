@@ -105,7 +105,7 @@
   button in the title bar) downloads it, checks it against the SHA-256 GitHub publishes, installs
   it and restarts. Copies from a `.deb`, `.rpm`, `.tar.gz`, the portable zip or the disk image
   itself open the download page instead. **Settings > General > Updates > Check for updates** asks
-  at once; **About** is beside it.
+  at once; **Website**, **Shortcuts** and **About** are on the row below it.
 - **Saved passwords are encrypted:** with Windows' own protection, with a key in the macOS
   Keychain, or with a private key file on Linux. Without protection a password is not saved.
 

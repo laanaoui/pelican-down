@@ -65,9 +65,9 @@ lipo -info "$APP/Contents/MacOS/pelican-down"
 ICONSET="$WORK/pelican-down.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
-  sips -z "$s" "$s" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z "$s" "$s" "$HERE/AppIcon-1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   d=$((s * 2))
-  sips -z "$d" "$d" "$ROOT/browser-addon/icon1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z "$d" "$d" "$HERE/AppIcon-1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/pelican-down.icns"
 

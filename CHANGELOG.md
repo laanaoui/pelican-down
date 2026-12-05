@@ -1,5 +1,12 @@
 # Changes
 
+## Not released yet
+
+- The app icon is the standard size on every system. macOS: Apple's icon grid (the tile 824 of
+  1024, centred, with a soft shadow), so it no longer looks bigger than other apps in the Dock.
+  Windows and Linux: a slight border on the large icons. The browser add-on: Chrome's 16 px
+  border on its 128 px icon.
+
 ## 1.4.2
 
 ### Look

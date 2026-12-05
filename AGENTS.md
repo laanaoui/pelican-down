@@ -32,7 +32,9 @@ starts when seen; all of it stops under `prefers-reduced-motion`.
 
 ## App look
 
-The app follows the Craft Anything design reference (`/Users/myominnoo/Documents/craft-anything-design.md`):
+The app follows the Craft Anything design reference, kept in this repository at
+[`docs/craft-anything-design.md`](docs/craft-anything-design.md) (fonts, type scale, spacing, both
+themes' colours, UX patterns); read it before changing the look of the app or the website:
 Figtree Regular/Medium/Semibold (static instances of the variable font, in `assets/fonts/`, made with
 `fonttools varLib.instancer`) and JetBrains Mono; Studio Light and Studio colours in `src/look.rs`
 (`accent` is the blue as ink, `brand` the blue that fills a main button); text sizes 13/14/15/17;

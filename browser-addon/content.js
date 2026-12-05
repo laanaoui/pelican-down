@@ -140,18 +140,32 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     put(`display: block !important; left: ${x}px !important; top: ${y}px !important }`);
     if (menu) fit();
   }
-  // once a video has played a few seconds, Pelican Down starts reading its versions, so the
-  // list is ready when the bar is clicked (it remembers them for a while)
-  const warmed = new Set();
-  function warm(v) {
-    const tick = async () => {
-      if (v.paused || v.currentTime < 3) return;
+  // Pelican Down starts reading a video's versions before the bar is clicked, so the list is
+  // ready then (it remembers them for half an hour): as soon as the video is found, or after it
+  // has played the seconds set in Settings, General
+  const warmed = new Set(), waiting = new Set();
+  async function warm(v) {
+    const page = location.href;
+    if (warmed.has(page) || waiting.has(page)) return;
+    waiting.add(page);
+    const p = await panel(false);
+    waiting.delete(page);
+    if (!p || !p.app || !p.prefetch || page !== location.href) return;
+    const go = () => {
+      if (warmed.has(location.href) || sources(v).length) return;
+      warmed.add(location.href);
+      ask({ cmd: "video", url: location.href });
+    };
+    const after = p.after || 0;
+    if (after <= 0) return go();
+    // one watcher per page, however often the page is looked at meanwhile
+    waiting.add(page);
+    const tick = () => {
+      if (page !== location.href) { v.removeEventListener("timeupdate", tick); waiting.delete(page); return; }
+      if (v.paused || v.currentTime < after) return;
       v.removeEventListener("timeupdate", tick);
-      const page = location.href;
-      if (warmed.has(page) || sources(v).length) return;
-      warmed.add(page);
-      const p = await panel(false);
-      if (p && p.app && p.prefetch && page === location.href) ask({ cmd: "video", url: page });
+      waiting.delete(page);
+      go();
     };
     v.addEventListener("timeupdate", tick);
   }
@@ -342,6 +356,8 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
       if (a > area && player(v, r) && closed.get(v) !== key(v)) { best = v; area = a * (v.paused ? 1 : 2); }
     }
     if (!best) { if (host && !open) hide(); return; }
+    // sites that change pages inside one player (YouTube): the new page's video gets ready too
+    if (best === video) warm(video);
     if (best !== video) {
       const info = await panel();
       if ((!info || info.on) && best.isConnected && best !== video && closed.get(best) !== key(best)) build(best);

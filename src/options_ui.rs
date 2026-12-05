@@ -139,7 +139,14 @@ impl App {
                 }
             });
             switch_row(ui, &mut o.panels, "Show the download bar on videos");
-            ui.add_enabled_ui(o.panels, |ui| switch_row(ui, &mut o.video_ready, "Prepare video options while a video plays"));
+            ui.add_enabled_ui(o.panels, |ui| {
+                switch_row(ui, &mut o.video_ready, "Prepare video download options before I click");
+                ui.add_enabled_ui(o.video_ready, |ui| {
+                    row(ui, "Start preparing", 300.0, |ui| {
+                        crate::look::seg(ui, &mut o.video_ready_after, &[(0u32, "As soon as found"), (1, "After 1 s"), (3, "3 s"), (5, "5 s")])
+                    });
+                });
+            });
             switch_row(ui, &mut o.link_menu, "Show the command in the right-click menu");
         });
         card(ui, |ui| {

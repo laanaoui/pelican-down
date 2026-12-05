@@ -37,6 +37,18 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 pub fn status() -> Status {
     STATE.lock().unwrap().clone()
 }
+/// The version already offered in a pop-up during this run, so it is asked about once.
+static OFFERED: Mutex<String> = Mutex::new(String::new());
+/// A newer version to ask about now: not skipped, not offered yet in this run.
+pub fn to_offer(skip: &str) -> Option<Release> {
+    let r = status().newer?;
+    let mut o = OFFERED.lock().unwrap();
+    if r.version == skip || *o == r.version || busy() {
+        return None;
+    }
+    *o = r.version.clone();
+    Some(r)
+}
 pub fn busy() -> bool {
     BUSY.load(Ordering::Relaxed)
 }

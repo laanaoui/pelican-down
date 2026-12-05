@@ -767,6 +767,12 @@ impl eframe::App for App {
             self.open(Kind::Find);
         }
         self.shortcuts(ctx);
+        // a newer version found by the checks: ask once, in a window of its own
+        if self.shot.is_none() {
+            if let Some(r) = crate::update::to_offer(&self.opts.update_skip) {
+                self.open(Kind::Update(r.version));
+            }
+        }
         let p = look::of(ctx.style().visuals.dark_mode);
         let wide = ctx.screen_rect().width();
         let edge = |fill, m| Frame::NONE.fill(fill).inner_margin(m);

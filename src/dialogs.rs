@@ -113,6 +113,8 @@ pub enum Kind {
     Note(String),
     Addon,
     About,
+    /// A newer version is out: install it now, later, or skip it.
+    Update(String),
 }
 impl Kind {
     pub fn key(&self) -> String {
@@ -136,6 +138,7 @@ impl Kind {
             Kind::Note(s) => format!("note{s}"),
             Kind::Addon => "addon".into(),
             Kind::About => "about".into(),
+            Kind::Update(_) => "update".into(),
         }
     }
     pub fn add_url(u: &str) -> Kind {
@@ -452,6 +455,7 @@ impl App {
             Kind::Note(_) => ("Pelican Down", 420.0, 150.0),
             Kind::Addon => ("Browser add-on", 580.0, 480.0),
             Kind::About => ("About", 400.0, 214.0),
+            Kind::Update(_) => ("Update available", 420.0, 200.0),
         };
         (t.into(), vec2(w, h))
     }
@@ -615,6 +619,7 @@ impl App {
                 foot(ui, |ui| !primary(ui, true, "OK"))
             }
             Kind::Addon => self.addon(ui),
+            Kind::Update(v) => self.update_box(ui, v),
             Kind::About => {
                 ui.label(strong(platform::TITLE, 15.0));
                 quiet(ui, format!("Version {}", env!("CARGO_PKG_VERSION")));
@@ -654,6 +659,48 @@ impl App {
                 })
             }
         }
+    }
+    /// Pops up by itself when a newer version is found: install and restart, later, or skip it.
+    fn update_box(&mut self, ui: &mut Ui, version: &str) -> bool {
+        let s = crate::update::status();
+        let rel = s.newer.clone();
+        ui.label(strong(format!("Pelican Down {version} is out"), 15.0));
+        quiet(ui, format!("You have version {}.", env!("CARGO_PKG_VERSION")));
+        let can = rel.as_ref().is_some_and(crate::update::can_install);
+        let busy = crate::update::busy();
+        if busy {
+            ui.add(Label::new(if s.doing.is_empty() { "Updating..." } else { s.doing.as_str() }).wrap());
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+        } else if !s.error.is_empty() {
+            ui.add(Label::new(RichText::new(&s.error).color(look::pal(ui).bad)).wrap());
+        } else {
+            ui.add(Label::new(if can {
+                "Install it now? Pelican Down downloads it, checks it, installs it and restarts. Downloads that are running stop and carry on after the restart."
+            } else {
+                "This copy is updated by hand: open the download page to get the new version."
+            }).wrap());
+        }
+        if let Some(r) = &rel {
+            ui.hyperlink_to("What's new", &r.page);
+        }
+        foot(ui, |ui| {
+            if busy {
+                return true;
+            }
+            if primary(ui, rel.is_some(), if can { "Install and restart" } else { "Open download page" }) {
+                crate::update::install(&self.e, ui.ctx());
+                return can;
+            }
+            if button(ui, "Later") {
+                return false;
+            }
+            if button(ui, "Skip this version") {
+                self.opts.update_skip = version.to_string();
+                self.save_opts();
+                return false;
+            }
+            true
+        })
     }
     fn addon(&mut self, ui: &mut Ui) -> bool {
         let p = look::pal(ui);

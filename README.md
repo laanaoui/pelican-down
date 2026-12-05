@@ -100,7 +100,9 @@
   sun: light, moon: dark) and four text sizes.
 - **Sounds** when a download finishes or fails, **start at login**, **shut down when done**.
 - **Updates itself:** it looks for a new version at the start and twice a day (Settings > General).
-  An **Update to …** button downloads it, checks it against the SHA-256 GitHub publishes, installs
+  When there is one, a window pops up by itself: **Install and restart**, **Later** (asks again
+  next time Pelican Down starts) or **Skip this version**. Installing (or the **Update to …**
+  button in the title bar) downloads it, checks it against the SHA-256 GitHub publishes, installs
   it and restarts. Copies from a `.deb`, `.rpm`, `.tar.gz`, the portable zip or the disk image
   itself open the download page instead. **Settings > General > Updates > Check for updates** asks
   at once; **About** is beside it.

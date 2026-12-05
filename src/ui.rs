@@ -776,7 +776,7 @@ impl eframe::App for App {
         let p = look::of(ctx.style().visuals.dark_mode);
         let wide = ctx.screen_rect().width();
         let edge = |fill, m| Frame::NONE.fill(fill).inner_margin(m);
-        TopBottomPanel::top("top").frame(edge(p.side, Margin::ZERO)).exact_height(42.0).show(ctx, |ui| self.top(ui));
+        TopBottomPanel::top("top").frame(edge(p.side, Margin::ZERO)).exact_height(34.0).show(ctx, |ui| self.top(ui));
         let full = self.opts.show_categories && wide >= 640.0;
         SidePanel::left("side").frame(edge(p.side, Margin::symmetric(8, 6))).resizable(false).exact_width(if full { 190.0 } else { 46.0 }).show(ctx, |ui| self.side(ui, full));
         if self.opts.details && wide >= 980.0 {

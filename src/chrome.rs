@@ -32,9 +32,12 @@ impl App {
         }
         let wide = ui.available_width();
         ui.horizontal_centered(|ui| {
-            // almost no gap between the bar's buttons and icons
+            // no gap and no padding to spare between the bar's buttons and icons
             ui.spacing_mut().item_spacing.x = 1.0;
-            ui.add_space(6.0 + platform::BAR_INSET);
+            ui.spacing_mut().button_padding = vec2(6.0, 1.0);
+            ui.spacing_mut().interact_size.y = 22.0;
+            look::set_tight(ui, true);
+            ui.add_space(4.0 + platform::BAR_INSET);
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
             if wide > 720.0 {
@@ -87,6 +90,7 @@ impl App {
                 }
             });
         });
+        look::set_tight(ui, false);
     }
     /// Windows and Linux: with no system frame, the window's edges resize it and a thin line
     /// marks them. Drawn after everything else so the edges win over what lies beneath.
@@ -147,9 +151,9 @@ impl App {
     }
     fn limit_chip(&mut self, ui: &mut Ui) {
         let p = pal(ui);
-        Frame::NONE.fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::symmetric(8, 0)).show(ui, |ui| {
-            ui.set_height(26.0);
-            ui.spacing_mut().item_spacing.x = 6.0;
+        Frame::NONE.fill(p.card).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::symmetric(5, 0)).show(ui, |ui| {
+            ui.set_height(22.0);
+            ui.spacing_mut().item_spacing.x = 3.0;
             let mut on = self.opts.speed_on;
             if look::switch(ui, &mut on, "Speed limit").changed() {
                 self.opts.speed_on = on;

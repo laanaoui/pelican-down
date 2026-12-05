@@ -223,20 +223,29 @@ pub fn foot<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     })
     .inner
 }
+/// Whether the controls are drawn tight: in the title bar, with no padding to spare.
+const TIGHT: &str = "pelican-down-tight";
+pub fn set_tight(ui: &Ui, on: bool) {
+    ui.data_mut(|d| d.insert_temp(Id::new(TIGHT), on));
+}
+fn tight(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<bool>(Id::new(TIGHT)).unwrap_or(false))
+}
 /// Some choices beside each other; the chosen one is raised.
 pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, v: &mut T, all: &[(T, &str)]) -> bool {
     let p = pal(ui);
     let mut ch = false;
+    let (pad, tall) = if tight(ui) { (10.0, 22.0) } else { (20.0, 24.0) };
     Frame::NONE.fill(p.side).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::same(1)).show(ui, |ui| {
         // left to right, in any row
-        let wide: f32 = all.iter().map(|(k, t)| ui.painter().layout_no_wrap(t.to_string(), if v == k { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) }, p.ink).size().x + 20.0).sum();
-        ui.allocate_ui_with_layout(vec2(wide, 24.0), Layout::left_to_right(Align::Center), |ui| {
+        let wide: f32 = all.iter().map(|(k, t)| ui.painter().layout_no_wrap(t.to_string(), if v == k { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) }, p.ink).size().x + pad).sum();
+        ui.allocate_ui_with_layout(vec2(wide, tall), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             for (k, t) in all {
                 let on = v == k;
                 let font = if on { bold(size(ui, BODY)) } else { FontId::proportional(size(ui, BODY)) };
                 let g = ui.painter().layout_no_wrap(t.to_string(), font, if on { p.ink } else { p.quiet });
-                let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 20.0, 24.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + pad, tall), Sense::click());
                 resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, *t));
                 if on {
                     ui.painter().rect(r, 7.0, p.card, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
@@ -337,7 +346,8 @@ pub fn nav(ui: &mut Ui, icon: &str, t: &str, sel: bool, dot: bool) -> Response {
 /// A square button with only an icon.
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str, on: bool) -> Response {
     let p = pal(ui);
-    let (r, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), if on { Sense::click() } else { Sense::hover() });
+    let side = if tight(ui) { 22.0 } else { 28.0 };
+    let (r, resp) = ui.allocate_exact_size(vec2(side, side), if on { Sense::click() } else { Sense::hover() });
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, on, tip));
     if on && resp.hovered() {
         ui.painter().rect_filled(r, 7.0, p.hover);
@@ -370,11 +380,12 @@ pub fn theme_toggle(ui: &mut Ui, v: &mut u8) -> bool {
     let p = pal(ui);
     let mut ch = false;
     Frame::NONE.fill(p.side).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(8).inner_margin(Margin::same(1)).show(ui, |ui| {
-        ui.allocate_ui_with_layout(vec2(84.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+        let (w, tall) = if tight(ui) { (22.0, 22.0) } else { (28.0, 24.0) };
+        ui.allocate_ui_with_layout(vec2(w * 3.0, tall), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             for (k, icon, t) in [(0u8, "Auto", "Theme: follow the system"), (1, "Sun", "Theme: light"), (2, "Moon", "Theme: dark")] {
                 let on = *v == k;
-                let (r, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(vec2(w, tall), Sense::click());
                 resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t));
                 if on {
                     ui.painter().rect(r, 7.0, p.card, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);

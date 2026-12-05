@@ -41,17 +41,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             look::mark(ui.painter(), r, p);
             if wide > 720.0 {
-                // the name: "Pelican" on a small tile of the brand blue, then "Down"
-                let s = look::size(ui, look::CARD);
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    Frame::NONE.fill(p.brand).corner_radius(4).inner_margin(Margin::symmetric(5, 1)).show(ui, |ui| {
-                        ui.label(strong("Pelican", s).color(p.on_accent));
-                    });
-                    ui.label(strong("Down", s));
-                })
-                .response
-                .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, "Pelican Down"));
+                ui.label(strong("Pelican Down", look::size(ui, look::CARD)));
             }
             self.menus(ui);
             let (r, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());

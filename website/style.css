@@ -52,8 +52,6 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(20px, 5vw, 68px); background: var(--bar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line) }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600 }
 .brand img { border-radius: 7px }
-/* "Pelican" on a small tile of the brand blue, as in the app's title bar */
-.brand .tag { padding: 1px 6px 2px; border-radius: 4px; background: #1659c4; color: #fff }
 nav { display: flex; gap: 26px }
 nav a { color: var(--soft); text-decoration: none; font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase }
 nav a:hover { color: var(--ink) }

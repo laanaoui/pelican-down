@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- The name in the title bar and on the website: "Pelican" on a small tile of the brand blue.
 - Title bar: slimmer (34 instead of 42), with slim buttons, switches and icons and an even 8-point gap between them, the logo, Browser add-on, the divider and the page title. The same controls elsewhere keep their size.
 - Smaller text by default: Normal is 13 (was 14). The choices in Settings are Small 12, Normal 13,
   Large 14 and Extra large 16; your earlier choice moves to the same choice on this scale.

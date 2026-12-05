@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 1.4.2
 
 ### Look
 - New type and colours after the Craft Anything design reference: **Figtree** for text (Regular,

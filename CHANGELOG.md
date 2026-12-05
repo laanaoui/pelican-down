@@ -1,7 +1,34 @@
 # Changes
 
-## Not released yet
+## 1.3.0
 
+### Closing the window
+- The close button closes the window and Pelican Down keeps running, with its downloads.
+- macOS: a pelican icon in the menu bar (Open, Add download, Stop all, Exit); the Dock icon
+  also brings the window back. Linux: a panel icon where the desktop has one.
+- The setting is now **Keep running in the menu bar (tray) after the window closes**.
+
+### Videos
+- Download options are ready before you click: Pelican Down starts reading a video's versions
+  as soon as the add-on finds the video, or after it has played 1, 3 or 5 seconds. Settings,
+  General: **Prepare video download options before I click** and **Start preparing**.
+- Works on sites that change videos without loading a new page (YouTube).
+- The add-on's pop-up says what its pause switch does and how to make media show up.
+
+### Keyboard shortcuts
+- Cmd on a Mac, Ctrl elsewhere: Q quit (from any window), W close the window, N add a download,
+  Shift+N add a batch, comma Settings, R start, period stop, Shift+period stop all, M minimize,
+  Cmd+Backspace delete (Mac), Esc select none or close a window. F1 or Settings, **Shortcuts**
+  lists them.
+
+### Website
+- New look after the ArtCraft apps pages: warm paper or near-black, a heavy headline with one
+  italic serif word, numbered section labels, a lineup of the Pelican Suite.
+- Things rise into view as you scroll, a slow strip shows what it handles, and the parts
+  animation starts when you reach it. All of it stands still when your system asks for less
+  motion.
+
+### Other
 - Screenshots for the README and the website can be taken in the dark theme: add `--dark` to
   `--screenshot <file> --screen <name>`.
 

@@ -20,13 +20,14 @@ pub fn own_title_bar(vp: eframe::egui::ViewportBuilder) -> eframe::egui::Viewpor
 pub const OWN_WINDOW_BUTTONS: bool = !cfg!(target_os = "macos");
 /// Room left at the start of the top bar for the system's window buttons (macOS traffic lights).
 pub const BAR_INSET: f32 = if cfg!(target_os = "macos") { 72.0 } else { 0.0 };
-/// What "close to tray" means on this system: Windows has a tray, macOS a Dock, Linux a taskbar.
+/// What "close to tray" does: the window closes, the app keeps running with its tray (Windows),
+/// menu bar (macOS) or panel (Linux) icon.
 pub const KEEP_RUNNING: &str = if cfg!(windows) {
-    "Run in the tray after close"
+    "Keep running in the tray after the window closes"
 } else if cfg!(target_os = "macos") {
-    "Keep running in the Dock after close"
+    "Keep running in the menu bar after the window closes"
 } else {
-    "Keep running in the taskbar after close"
+    "Keep running after the window closes"
 };
 /// The system's name, for labels.
 pub const OS: &str = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
@@ -648,13 +649,34 @@ pub fn remember_window(_ctx: &eframe::egui::Context) {
     #[cfg(not(windows))]
     let _ = WINDOW.set(_ctx.clone());
 }
-#[cfg(not(windows))]
+/// macOS: the whole app hides, as Cmd+H does; the Dock icon or the menu bar icon brings it back.
+#[cfg(target_os = "macos")]
+pub fn show(visible: bool) {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+    let me = NSRunningApplication::currentApplication();
+    if visible {
+        me.unhide();
+        #[allow(deprecated)]
+        me.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
+        if let Some(c) = WINDOW.get() {
+            c.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
+            c.request_repaint();
+        }
+    } else {
+        me.hide();
+    }
+}
+/// Linux: the window goes away when there is a panel icon to bring it back, else to the taskbar.
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn show(visible: bool) {
     use eframe::egui::ViewportCommand as V;
     if let Some(c) = WINDOW.get() {
         if visible {
+            c.send_viewport_cmd(V::Visible(true));
             c.send_viewport_cmd(V::Minimized(false));
             c.send_viewport_cmd(V::Focus);
+        } else if tray_on() {
+            c.send_viewport_cmd(V::Visible(false));
         } else {
             c.send_viewport_cmd(V::Minimized(true));
         }
@@ -780,10 +802,43 @@ pub fn extensions_page(browser: &str) {
         let _ = progs.iter().find(|p| Command::new(p).arg(page).spawn().is_ok());
     }
 }
-#[cfg(windows)]
+/// The icon beside the clock (Windows), in the menu bar (macOS) or in the panel (Linux), with
+/// Open, Add download, Stop all and Exit. It keeps the app reachable after its window closes.
+#[cfg(not(target_os = "linux"))]
 pub struct Tray(#[allow(dead_code)] tray_icon::TrayIcon);
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+pub struct Tray;
+/// Whether the icon is there, so closing the window can hide it instead of minimizing it.
+static TRAY_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[allow(dead_code)] // read on Linux only
+pub fn tray_on() -> bool {
+    TRAY_ON.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// Windows and macOS: on the main thread, with its event loop already running.
+#[cfg(not(target_os = "linux"))]
 pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
+    let t = make_tray(act).map(Tray);
+    TRAY_ON.store(t.is_some(), std::sync::atomic::Ordering::Relaxed);
+    t
+}
+/// Linux: GTK runs the icon on a thread of its own. A desktop without an indicator library
+/// gets no icon, and closing the window then minimizes it as before.
+#[cfg(target_os = "linux")]
+pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gtk::init().ok().and_then(|_| make_tray(act))));
+        let ok = matches!(made, Ok(Some(_)));
+        let _ = tx.send(ok);
+        if let Ok(Some(_icon)) = made {
+            gtk::main();
+        }
+    });
+    let ok = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false);
+    TRAY_ON.store(ok, std::sync::atomic::Ordering::Relaxed);
+    ok.then_some(Tray)
+}
+fn make_tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<tray_icon::TrayIcon> {
     use tray_icon::{menu::{Menu, MenuEvent, MenuItem}, Icon, TrayIconBuilder, TrayIconEvent};
     let menu = Menu::new();
     for (id, label) in [("show", "Open"), ("add", "Add download"), ("pause", "Stop all"), ("exit", "Exit")] {
@@ -797,15 +852,17 @@ pub fn tray(act: impl Fn(&str) + Send + Sync + 'static) -> Option<Tray> {
             act("show")
         }
     }));
-    let (px, w, h) = icon();
+    // a small picture: the menu bar and panels show 16-22 points
+    let im = image::load_from_memory(include_bytes!("../browser-addon/icon48.png")).ok()?.to_rgba8();
+    let (w, h) = im.dimensions();
     TrayIconBuilder::new()
         .with_tooltip(TITLE)
         .with_menu(Box::new(menu))
-        .with_menu_on_left_click(false)
-        .with_icon(Icon::from_rgba(px, w, h).ok()?)
+        // Windows opens the menu on a right-click; the menu bar and panels on any click
+        .with_menu_on_left_click(!cfg!(windows))
+        .with_icon(Icon::from_rgba(im.into_raw(), w, h).ok()?)
         .build()
         .ok()
-        .map(Tray)
 }
 
 /// The program's mark: three lines above a tray, on a blue tile.

@@ -140,8 +140,24 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     put(`display: block !important; left: ${x}px !important; top: ${y}px !important }`);
     if (menu) fit();
   }
+  // once a video has played a few seconds, Pelican Down starts reading its versions, so the
+  // list is ready when the bar is clicked (it remembers them for a while)
+  const warmed = new Set();
+  function warm(v) {
+    const tick = async () => {
+      if (v.paused || v.currentTime < 3) return;
+      v.removeEventListener("timeupdate", tick);
+      const page = location.href;
+      if (warmed.has(page) || sources(v).length) return;
+      warmed.add(page);
+      const p = await panel(false);
+      if (p && p.app && p.prefetch && page === location.href) ask({ cmd: "video", url: page });
+    };
+    v.addEventListener("timeupdate", tick);
+  }
   function build(v) {
     hide();
+    warm(v);
     video = v;
     host = document.createElement("pelican-down-bar");
     where = new CSSStyleSheet();
@@ -167,7 +183,7 @@ svg { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke:
     round++;
     if (go) go.setAttribute("aria-expanded", String(on));
     if (!on) drop();
-    else if (ask) { if (!menu) say("Reading versions...", true); fill(); }
+    else if (ask) { if (!menu) say(warmed.has(location.href) ? "Almost ready..." : "Reading versions...", true); fill(); }
   }
   function keys(e) {
     const mine = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Escape", "Tab"].includes(e.key);

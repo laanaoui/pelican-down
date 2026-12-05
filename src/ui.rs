@@ -46,7 +46,6 @@ pub struct App {
     pub shot_theme: u8,
     frames: u32,
     quitting: bool,
-    #[cfg(windows)]
     _tray: Option<platform::Tray>,
 }
 
@@ -59,7 +58,6 @@ impl App {
         if shot.is_none() {
             platform::remember_window(&cc.egui_ctx);
         }
-        #[cfg(windows)]
         let tray = if shot.is_none() {
             let e2 = e.clone();
             platform::tray(move |a| match a {
@@ -80,7 +78,6 @@ impl App {
         let mut a = App {
             e, view: View::All, sel: BTreeSet::new(), anchor: None, dialogs: vec![], sort: None, find: String::new(), filter: String::new(),
             entry: String::new(), part: 0, opts, embed: shot.is_some(), shot, next_dialog: 1, hide_first: false, shot_theme: 1, frames: 0, quitting: false,
-            #[cfg(windows)]
             _tray: tray,
         };
         if a.shot.is_some() {
@@ -683,12 +680,9 @@ impl eframe::App for App {
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             if self.opts.close_to_tray && self.shot.is_none() {
+                // the window goes; the app, its downloads and its tray/menu bar icon stay
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                // Windows hides to the tray; elsewhere there is no tray, so tuck it into the Dock
-                #[cfg(windows)]
                 platform::show(false);
-                #[cfg(not(windows))]
-                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
             } else {
                 self.e.stop_all();
                 self.e.save();

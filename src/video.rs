@@ -153,7 +153,7 @@ pub fn list(e: &std::sync::Arc<crate::engine::Engine>, page: &str) -> Value {
     }
     let mut g = SEEN.lock().unwrap();
     let m = g.get_or_insert_with(HashMap::new);
-    m.retain(|_, (t, v)| t.elapsed() < Duration::from_secs(match v { Some(v) if v["error"].is_string() => 20, _ => 600 }));
+    m.retain(|_, (t, v)| t.elapsed() < Duration::from_secs(match v { Some(v) if v["error"].is_string() => 20, _ => 1800 }));
     match m.get(&page) {
         Some((_, Some(v))) => return v.clone(),
         Some((_, None)) => return json!({ "helper": true, "wait": true }),

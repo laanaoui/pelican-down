@@ -139,6 +139,7 @@ impl App {
                 }
             });
             switch_row(ui, &mut o.panels, "Show the download bar on videos");
+            ui.add_enabled_ui(o.panels, |ui| switch_row(ui, &mut o.video_ready, "Prepare video options while a video plays"));
             switch_row(ui, &mut o.link_menu, "Show the command in the right-click menu");
         });
         card(ui, |ui| {

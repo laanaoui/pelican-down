@@ -143,7 +143,7 @@ matches the checksum published beside it:
 | Feature | Windows | macOS | Linux |
 |---|---|---|---|
 | Title bar | Pelican Down's bar with its own minimise, maximise and close buttons; resize from the edges | Pelican Down's bar under the system's traffic lights | Same as Windows |
-| Close button | Hides to the tray (optional) | Keeps running in the Dock (optional) | Keeps running in the taskbar, minimized (optional) |
+| Close button | Closes the window; keeps running with a tray icon (optional) | Closes the window; keeps running with a menu bar icon, the Dock icon brings it back (optional) | Closes the window; keeps running with a panel icon where the desktop has one, else minimized (optional) |
 | A link arrives from the browser or clipboard | The window comes to the front | The window comes out of the Dock to the front | The window comes out of the taskbar to the front |
 | Start at login | Registry Run entry | Login item (LaunchAgent) | `~/.config/autostart` |
 | System proxy | Windows settings, including scripts | Network settings (no configuration scripts) | `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` |

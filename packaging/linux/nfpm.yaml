@@ -18,6 +18,8 @@ contents:
     type: tree
 overrides:
   deb:
+    recommends:
+      - libayatana-appindicator3-1
     depends:
       - libgtk-3-0
       - libxkbcommon0

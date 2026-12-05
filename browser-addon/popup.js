@@ -24,7 +24,11 @@
     };
   }
   $("p").checked = !!st.paused;
-  $("p").onchange = () => chrome.storage.local.set({ paused: $("p").checked });
+  $("ph").hidden = !st.paused;
+  $("p").onchange = () => {
+    $("ph").hidden = !$("p").checked;
+    chrome.storage.local.set({ paused: $("p").checked });
+  };
   const list = tab ? await ask({ cmd: "media", tab: tab.id }) : [];
   if (!list || !list.length) return;
   const icon = document.getElementById("get");

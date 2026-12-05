@@ -38,7 +38,9 @@
   #m b { flex: 1; font-weight: 600 }
   #m i { font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums }
   .tag { padding: 0 5px; border-radius: 4px; background: var(--sel); color: var(--link); font: 600 10px/16px "Segoe UI", sans-serif }
-  .none { margin: 0; padding: 10px; color: var(--soft); text-align: center }
+  .none { margin: 0; padding: 10px; color: var(--soft); text-align: center; line-height: 1.45 }
+  .none b { color: var(--ink); font-weight: 600 }
+  .hint { margin: 4px 0 0 24px; font-size: 12px; color: var(--soft) }
   [hidden] { display: none !important }
   @media (prefers-reduced-motion: reduce) { button { transition: none } }
 </style>
@@ -50,9 +52,10 @@
 <main>
   <button id="w" hidden>Start Pelican Down</button>
   <div id="r" hidden><p></p><button>Set to off</button></div>
-  <label><input type="checkbox" id="p"> Let the browser download files</label>
+  <label><input type="checkbox" id="p"> Pause: let the browser keep its downloads</label>
+  <p class="hint" id="ph">When this is on, Pelican Down takes no downloads from this browser.</p>
   <h2>Media on this page</h2>
-  <div id="m"><p class="none">No media found.</p></div>
+  <div id="m"><p class="none">Nothing here yet. Start playing a video or a song on this page, then open this again.<br><br>On YouTube and similar sites, use the <b>Download this video</b> bar over the video instead.</p></div>
 </main>
 <script src="popup.js"></script>
 </html>

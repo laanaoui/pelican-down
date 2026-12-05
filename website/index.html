@@ -8,11 +8,11 @@
   <meta property="og:title" content="Pelican Down">
   <meta property="og:description" content="A fast download manager for Windows, macOS and Linux. Part of the Pelican Suite.">
   <meta property="og:image" content="assets/pelican-down.png">
-  <meta name="theme-color" content="#111216">
+  <meta name="theme-color" content="#121316">
   <link rel="icon" href="assets/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=Geist+Mono:wght@500;600&family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script>
     // before the page paints: the saved choice, else the system's
@@ -44,8 +44,10 @@
 
   <main id="top">
     <section class="hero">
-      <div class="copy">
-        <h1>Every download.<br>Many <span class="accent">parts</span>.</h1>
+      <div class="copy reveal">
+        <p class="eyebrow"><span>01</span> / Pelican Down</p>
+        <p class="kicker">Download manager · Free · Pure Rust</p>
+        <h1>Every download.<br>Many <em class="accent">parts</em>.</h1>
         <p class="lead">Pelican Down splits each file into parallel parts, picks up where a broken download stopped, takes downloads straight from your browser and saves the videos you have permission to keep. A native app for Windows, macOS and Linux, built in Rust and free to use.</p>
         <div class="actions">
           <a class="btn primary" id="get" href="https://github.com/myominnoo/pelican-down/releases/latest">
@@ -61,22 +63,29 @@
         <p class="links"><a class="small-link" href="#download">All downloads (other systems)</a> · <a class="small-link" id="news" href="https://github.com/myominnoo/pelican-down/blob/main/CHANGELOG.md">What's new</a></p>
         <p class="note"><b>Coming soon:</b> Pelican Launcher installs every Pelican app and keeps them all up to date. Each app also has its own installers.</p>
       </div>
-      <div class="art">
+      <div class="art reveal" style="--i:2">
         <img class="hero-shot on-light" src="assets/shots/wide-light.jpg" alt="Pelican Down's main window: categories and queues in the side list, the list of downloads, and the details of the selected file" width="1280" height="720">
         <img class="hero-shot on-dark" src="assets/shots/wide-dark.jpg" alt="Pelican Down's main window in the dark theme" width="1280" height="720">
         <img class="hero-icon" src="assets/pelican-down.png" alt="Pelican Down icon: an engraved pelican on a blue tile" width="384" height="384">
       </div>
     </section>
 
+    <!-- a slow strip of what it handles; stands still for people who ask for less motion -->
+    <div class="marquee" aria-hidden="true"><div class="track">
+      <span>HTTP</span><span>HTTPS</span><span>FTP</span><span>Video sites</span><span>Streaming lists</span><span>Chrome</span><span>Edge</span><span>Brave</span><span>Queues</span><span>Schedules</span><span>Resume</span><span>Windows</span><span>macOS</span><span>Linux</span>
+      <span>HTTP</span><span>HTTPS</span><span>FTP</span><span>Video sites</span><span>Streaming lists</span><span>Chrome</span><span>Edge</span><span>Brave</span><span>Queues</span><span>Schedules</span><span>Resume</span><span>Windows</span><span>macOS</span><span>Linux</span>
+    </div></div>
+
     <section id="features" class="section">
-      <h2>What it does</h2>
+      <p class="eyebrow reveal"><span>02</span> / What it does</p>
+      <h2 class="reveal">Built for big files.<br>Kind to <em class="accent">small</em> ones.</h2>
       <div class="grid">
-        <article class="card"><h3>Parallel parts</h3><p>Up to eight connections per file, more if you like. Each part fills in at once, so big files arrive sooner.</p></article>
-        <article class="card"><h3>Resume anything</h3><p>A dropped connection, a closed lid or a restart: downloads carry on from where they stopped.</p></article>
-        <article class="card"><h3>From your browser</h3><p>The add-on for Chrome, Edge, Brave and other Chromium browsers hands downloads over with their cookies and page.</p></article>
-        <article class="card"><h3>Videos</h3><p>A small bar over a video lists every quality. The video helper installs and updates itself, checked against its makers' checksums.</p></article>
-        <article class="card"><h3>Queues and schedules</h3><p>Group downloads, start and stop them at set times, set a speed limit or a daily data limit.</p></article>
-        <article class="card"><h3>Your way</h3><p>One clean window with its own title bar, Simple or Advanced view, a sun and moon theme switch, categories with their own folders, proxies, sign-ins and VPNs.</p></article>
+        <article class="card"><b class="num">01</b><h3>Parallel parts</h3><p>Up to eight connections per file, more if you like. Each part fills in at once, so big files arrive sooner.</p></article>
+        <article class="card"><b class="num">02</b><h3>Resume anything</h3><p>A dropped connection, a closed lid or a restart: downloads carry on from where they stopped.</p></article>
+        <article class="card"><b class="num">03</b><h3>From your browser</h3><p>The add-on for Chrome, Edge, Brave and other Chromium browsers hands downloads over with their cookies and page.</p></article>
+        <article class="card"><b class="num">04</b><h3>Videos</h3><p>A small bar over a video lists every quality. The video helper installs and updates itself, checked against its makers' checksums.</p></article>
+        <article class="card"><b class="num">05</b><h3>Queues and schedules</h3><p>Group downloads, start and stop them at set times, set a speed limit or a daily data limit.</p></article>
+        <article class="card"><b class="num">06</b><h3>Your way</h3><p>One clean window with its own title bar, Simple or Advanced view, a sun and moon theme switch, categories with their own folders, proxies, sign-ins and VPNs.</p></article>
       </div>
       <!-- one file, eight parts: an illustration of how Pelican Down downloads (drawn with CSS, not a recording) -->
       <figure class="parts" aria-label="Illustration: one file split into eight parts, each filling in at its own speed">
@@ -114,7 +123,8 @@
     </section>
 
     <section id="download" class="section">
-      <h2>Download</h2>
+      <p class="eyebrow reveal"><span>03</span> / Download</p>
+      <h2 class="reveal">Get it for your <em class="accent">computer</em>.</h2>
       <p class="sub">The latest release, <span id="version">from GitHub</span>.</p>
       <div class="table">
         <div class="row head"><span>System</span><span>File</span><span>Notes</span></div>
@@ -135,7 +145,8 @@
     </section>
 
     <section id="faq" class="section">
-      <h2>Questions</h2>
+      <p class="eyebrow reveal"><span>04</span> / Questions</p>
+      <h2 class="reveal">Good to <em class="accent">know</em>.</h2>
       <div class="faq">
         <details>
           <summary>Is it free?</summary>
@@ -165,14 +176,15 @@
     </section>
 
     <section id="suite" class="section">
-      <h2>The Pelican Suite</h2>
-      <p class="sub">Four apps, one look. Pelican Down is the first; the others are on the way.</p>
-      <div class="suite">
-        <!-- when an app comes out: remove class="soon" and change its label to <small class="ready">Available</small> -->
-        <figure class="soon"><img src="assets/pelican-launcher.png" alt="" width="160" height="160"><figcaption>Pelican Launcher<small>Soon</small></figcaption></figure>
-        <figure><img src="assets/pelican-down.png" alt="" width="160" height="160"><figcaption>Pelican Down<small class="ready">Available</small></figcaption></figure>
-        <figure class="soon"><img src="assets/pelican-stats.png" alt="" width="160" height="160"><figcaption>Pelican Stats<small>Soon</small></figcaption></figure>
-        <figure class="soon"><img src="assets/pelican-field.png" alt="" width="160" height="160"><figcaption>Pelican Field<small>Soon</small></figcaption></figure>
+      <p class="eyebrow reveal"><span>05</span> / The lineup</p>
+      <h2 class="reveal">Four apps. One <em class="accent">pelican</em>.</h2>
+      <p class="sub reveal">Pelican Down is the first; the others are on the way.</p>
+      <!-- when an app comes out: drop class="soon", set its status pill to "Available" and its platforms -->
+      <div class="lineup">
+        <article class="app soon" style="--app:#4c6ef5"><b class="num">01</b><img src="assets/pelican-launcher.png" alt="" width="96" height="96"><p class="cat">Installer</p><h3>Pelican <em>Launcher</em></h3><p>Installs every Pelican app and keeps them all up to date.</p><p class="pills"><span>Planned</span></p></article>
+        <article class="app" style="--app:#2f7bf5"><b class="num">02</b><img src="assets/pelican-down.png" alt="" width="96" height="96"><p class="cat">Download manager</p><h3>Pelican <em>Down</em></h3><p>Fast, parallel downloads with resume, queues, a browser add-on and videos.</p><p class="pills"><span class="ready">Available</span><span>macOS</span><span>Windows</span><span>Linux</span></p><a class="explore" href="#download">Download</a></article>
+        <article class="app soon" style="--app:#1f9d55"><b class="num">03</b><img src="assets/pelican-stats.png" alt="" width="96" height="96"><p class="cat">Statistics</p><h3>Pelican <em>Stats</em></h3><p>Statistical analysis that's clear about what it did.</p><p class="pills"><span>Planned</span></p></article>
+        <article class="app soon" style="--app:#14a9c4"><b class="num">04</b><img src="assets/pelican-field.png" alt="" width="96" height="96"><p class="cat">Field data</p><h3>Pelican <em>Field</em></h3><p>Forms and field data collection, online or off.</p><p class="pills"><span>Planned</span></p></article>
       </div>
     </section>
 

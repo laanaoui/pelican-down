@@ -22,8 +22,13 @@ Saved for future reference; read them for the Pelican Suite's look, website and 
 - Craft Anything: `/Users/myominnoo/Documents/References/craft-anything-main`
 - ArtCraft Launcher: `/Users/myominnoo/Documents/References/craft-launcher-main`
 
-The website in `website/` follows their site's style: dark page, large display headline with one
-accent word, square buttons with uppercase mono labels, saturated rounded app tiles.
+The website in `website/` follows the ArtCraft apps pages (https://getartcraft.com/apps):
+near-black `#121316` or warm paper `#f2f1ee`, square edges, Archivo for headlines with one word
+in italic Instrument Serif, Inter for text, Geist Mono for numbered labels ("02 / What it does"),
+white or black square buttons with uppercase mono labels, a numbered lineup of the suite in each
+app's colour, saturated rounded app tiles. Motion: `.reveal` elements rise into view on scroll
+(site.js adds `.motion` only when the visitor allows motion), a slow marquee, the parts animation
+starts when seen; all of it stops under `prefers-reduced-motion`.
 
 ## Pelican Suite identity
 

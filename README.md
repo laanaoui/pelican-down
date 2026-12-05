@@ -143,8 +143,14 @@ Pelican Down anyway (both can be changed in Settings).
 Over a video on a web page, a small bar offers **Download this video** with every quality it
 finds. Plain video files and lists are joined by Pelican Down itself; sites such as YouTube need
 the **video helper** (yt-dlp, with ffmpeg and Deno). Turn on **Install and update automatically**
-in Settings, or press **Install now**. Each part comes from its makers and is kept only when it
-matches the checksum published beside it:
+in Settings, or press **Install now**.
+
+The list is ready before you click: Pelican Down starts reading a video's versions as soon as
+the add-on finds the video (or after 1, 3 or 5 seconds of playing; Settings, General,
+**Start preparing**), and remembers them for half an hour.
+
+Each part of the helper comes from its makers and is kept only when it matches the checksum
+published beside it:
 
 | | yt-dlp | ffmpeg | Deno |
 |---|---|---|---|
@@ -249,7 +255,8 @@ Windows, macOS and Linux and publishes them on the Releases page.
 ### Website
 
 The website lives in [`website/`](website/) (plain HTML, CSS and a little JavaScript; nothing to
-build). The Website workflow publishes it to [GitHub Pages](https://myominnoo.github.io/pelican-down/)
+build). It follows the ArtCraft apps pages' look, with scroll animations that stop when the
+system asks for less motion. The Website workflow publishes it to [GitHub Pages](https://myominnoo.github.io/pelican-down/)
 whenever it changes on `main`.
 
 <p align="center">

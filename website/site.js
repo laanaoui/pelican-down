@@ -73,3 +73,19 @@
     });
   });
 })();
+
+// Scroll animation: sections, cards and pictures rise into view one after another. Only when the
+// visitor allows motion; otherwise (and without JavaScript) everything is simply there.
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+  const groups = [".grid > .card", ".shots > .shot", ".lineup > .app", ".faq > details", ".table > .row", ".parts", ".share-row", ".first"];
+  for (const g of groups) document.querySelectorAll(g).forEach((el, n) => {
+    el.classList.add("reveal");
+    el.style.setProperty("--i", String(n % 6));
+  });
+  document.documentElement.classList.add("motion");
+  const io = new IntersectionObserver(seen => {
+    for (const s of seen) if (s.isIntersecting) { s.target.classList.add("seen"); io.unobserve(s.target); }
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+})();

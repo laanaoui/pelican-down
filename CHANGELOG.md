@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Title bar: a bare gap between its buttons and icons (4 instead of 8), so it looks tighter.
 - Smaller text by default: Normal is 13 (was 14). The choices in Settings are Small 12, Normal 13,
   Large 14 and Extra large 16; your earlier choice moves to the same choice on this scale.
 - Text is one family and one scale everywhere: every title, name, label, tag and figure follows

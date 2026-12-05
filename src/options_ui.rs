@@ -223,15 +223,6 @@ impl App {
                     quiet(ui, line);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if button(ui, "About") {
-                        self.open(Kind::About);
-                    }
-                    if button(ui, "Shortcuts") {
-                        self.open(Kind::Note(crate::ui::SHORTCUTS.into()));
-                    }
-                    if button(ui, "Website") {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::SITE));
-                    }
                     let busy = s.checking || crate::update::busy();
                     if let Some(r) = s.newer.as_ref().filter(|_| !busy) {
                         if button(ui, if crate::update::can_install(r) { "Update now" } else { "Open download page" }) {
@@ -241,6 +232,18 @@ impl App {
                         crate::update::check(&self.e, false);
                     }
                 });
+            });
+            // a row of their own, below the version and its update button
+            ui.horizontal(|ui| {
+                if button(ui, "Website") {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::SITE));
+                }
+                if button(ui, "Shortcuts") {
+                    self.open(Kind::Note(crate::ui::SHORTCUTS.into()));
+                }
+                if button(ui, "About") {
+                    self.open(Kind::About);
+                }
             });
         });
     }

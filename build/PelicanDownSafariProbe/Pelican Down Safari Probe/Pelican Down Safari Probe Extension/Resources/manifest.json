@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Pelican Down Safari Probe",
+  "short_name": "Pelican Down",
+  "version": "0.1.0",
+  "description": "Tests communication between Safari and the Pelican Down native application.",
+  "permissions": [
+    "activeTab",
+    "nativeMessaging",
+    "contextMenus"
+  ],
+  "background": {
+    "service_worker": "safari-background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Pelican Down"
+  }
+}

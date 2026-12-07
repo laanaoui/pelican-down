@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pelican Down</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f6f7;
+      --fg: #181a1f;
+      --muted: #5a606d;
+      --surface: #ffffff;
+      --border: #d8dce3;
+      --brand: #1659c4;
+      --brand-hover: #1249a3;
+      --ok: #137333;
+      --err: #b42318;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #181a1f;
+        --fg: #edf0f5;
+        --muted: #9aa3b2;
+        --surface: #22252c;
+        --border: #333844;
+        --brand: #256ce0;
+        --brand-hover: #1b59bf;
+        --ok: #5cd685;
+        --err: #ff7b72;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 340px;
+      margin: 0;
+      padding: 14px;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    #status {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    #status.ok {
+      color: var(--ok);
+    }
+
+    #status.err {
+      color: var(--err);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input[type="url"] {
+      width: 100%;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--fg);
+      font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--brand);
+      color: #ffffff;
+      font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, sans-serif;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--brand-hover);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .secondary-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    button.secondary {
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      font-weight: 500;
+      font-size: 12px;
+      padding: 7px 10px;
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: var(--border);
+    }
+
+    #message {
+      margin: 10px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    #message.ok {
+      color: var(--ok);
+    }
+
+    #message.err {
+      color: var(--err);
+    }
+
+    pre {
+      margin: 8px 0 0;
+      padding: 8px;
+      max-height: 180px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    pre:empty {
+      display: none;
+    }
+
+    #token-box {
+      margin-top: 10px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    #token-box[hidden] {
+      display: none;
+    }
+
+    #token-box input {
+      width: 100%;
+      padding: 7px 9px;
+      margin: 6px 0 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h3>Pelican Down</h3>
+    <span id="status">Checking...</span>
+  </div>
+
+  <label for="url-input">Download URL</label>
+  <input id="url-input" type="url" placeholder="https://example.com/file.zip" spellcheck="false">
+
+  <button id="add-btn">Send to Pelican Down</button>
+
+  <div class="secondary-row">
+    <button id="ping-btn" class="secondary" type="button">Check connection</button>
+    <button id="echo-btn" class="secondary" type="button">Test native echo</button>
+  </div>
+
+  <div id="token-box" hidden>
+    <label for="token-input">Token from ~/Library/Application Support/Pelican Down/token</label>
+    <input id="token-input" type="password" placeholder="Paste 48-char token" spellcheck="false">
+    <button id="save-token-btn" class="secondary" type="button">Save token</button>
+  </div>
+
+  <p id="message"></p>
+  <pre id="result"></pre>
+
+  <script src="popup.js"></script>
+</body>
+</html>

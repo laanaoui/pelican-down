@@ -301,11 +301,6 @@ carries the [Figtree](https://github.com/erikdkennedy/figtree) and
 [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts, both under the SIL Open Font
 License ([`assets/fonts/`](assets/fonts/)).
 
-The website in [`website/`](website/) follows the shared design of
-[myominnoo.github.io](https://myominnoo.github.io/). Design copied from myominnoo.github.io at commit 60eb55e, 2026-12-06.
-It carries the Archivo, Inter and Geist Mono fonts (SIL Open Font License) in `website/assets/fonts/`.
-Smooth scrolling uses [Lenis](https://github.com/darkroomengineering/lenis) 1.3.30 (MIT licence) in `website/vendor/`.
-
 <p align="center">
   <img src="browser-addon/icon48.png" alt="" width="28"><br>
   <sub>Pelican Down, part of the Pelican Suite.</sub>

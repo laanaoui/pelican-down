@@ -37,7 +37,7 @@
     .catch(() => {});
 
   const here = location.href.split("#")[0];
-  const text = "Pelican Down: a fast download manager for Windows, macOS and Linux";
+  const text = "Pelican Down: a download manager for Windows, macOS and Linux";
   const share = {
     x: `https://twitter.com/intent/tweet?url=${encodeURIComponent(here)}&text=${encodeURIComponent(text)}`,
     reddit: `https://www.reddit.com/submit?url=${encodeURIComponent(here)}&title=${encodeURIComponent(text)}`,
@@ -56,7 +56,7 @@
     const next = t === "dark" ? "light" : "dark";
     toggle.setAttribute("aria-label", `Switch to ${next} theme`);
     toggle.title = `Switch to ${next} theme`;
-    tint.content = t === "dark" ? "#111216" : "#f6f5f1";
+    tint.content = t === "dark" ? "#121316" : "#f2f1ee";
   };
   show(root.dataset.theme || "dark");
   toggle.addEventListener("click", () => {
@@ -74,18 +74,77 @@
   });
 })();
 
-// Scroll animation: sections, cards and pictures rise into view one after another. Only when the
-// visitor allows motion; otherwise (and without JavaScript) everything is simply there.
+// Motion, as in the shared design (docs/design-system.md, section 6). Every part has a fallback:
+// with reduced motion, or without script, the page is complete and nothing is hidden.
 (() => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
-  const groups = [".grid > .card", ".shots > .shot", ".lineup > .app", ".faq > details", ".table > .row", ".parts", ".share-row", ".first"];
-  for (const g of groups) document.querySelectorAll(g).forEach((el, n) => {
-    el.classList.add("reveal");
-    el.style.setProperty("--i", String(n % 6));
-  });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+
+  // Smooth scrolling (Lenis, lerp 0.12, anchors on). It sends normal scroll events,
+  // so the ruler and the header keep working.
+  if (window.Lenis) {
+    const lenis = new Lenis({ anchors: true, lerp: 0.12 });
+    window.__lenis = lenis;
+    const raf = t => { lenis.raf(t); requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+  }
+
+  // Reveal on load and on scroll. The script sets the hidden state itself, so a script failure hides nothing.
+  if (!("IntersectionObserver" in window)) return;
+  // The same blocks as the main site: the hero text lines and picture, every block of a section
+  // except its bar, and the cards.
+  const groups = [".hero .copy > *", ".hero .art", ".section > :not(.sbar)", ".grid > .card", ".lineup > .app"];
+  const targets = [...new Set(groups.flatMap(g => [...document.querySelectorAll(g)]))];
+  targets.forEach(el => el.classList.add("reveal"));
   document.documentElement.classList.add("motion");
-  const io = new IntersectionObserver(seen => {
-    for (const s of seen) if (s.isIntersecting) { s.target.classList.add("seen"); io.unobserve(s.target); }
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
-  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+  const io = new IntersectionObserver(entries => {
+    let step = 0;
+    entries
+      .filter(e => e.isIntersecting || e.boundingClientRect.top < 0)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
+      .forEach(e => {
+        const el = e.target;
+        io.unobserve(el);
+        if (!e.isIntersecting) { // above the view: show at once, with no motion
+          el.style.transition = "none";
+          el.classList.add("seen");
+        } else { // blocks that enter together come 70ms apart, 6 steps at most
+          el.style.transitionDelay = Math.min(step++, 5) * 70 + "ms";
+          el.classList.add("seen");
+        }
+      });
+  }, { threshold: 0.12 });
+  targets.forEach(el => io.observe(el));
+})();
+
+// The brand shows PD. At the top of the page and while scrolling up, it shows the full name.
+(() => {
+  const header = document.querySelector(".site-header");
+  if (!header) return;
+  let lastY = scrollY;
+  const brand = () => {
+    const y = scrollY;
+    if (y <= 8 || y < lastY - 2) header.setAttribute("data-expanded", "");
+    else if (y > lastY + 2) header.removeAttribute("data-expanded");
+    lastY = y;
+  };
+  addEventListener("scroll", brand, { passive: true });
+  brand();
+})();
+
+// Mark the link of the section on screen as current.
+(() => {
+  const links = [...document.querySelectorAll('.links a[data-section]')];
+  const targets = links.map(a => ({ a, el: document.getElementById(a.dataset.section) })).filter(t => t.el);
+  if (!targets.length) return;
+  let ticking = false;
+  const mark = () => {
+    ticking = false;
+    const line = window.scrollY + window.innerHeight / 2;
+    let on = -1;
+    targets.forEach((t, i) => { if (t.el.getBoundingClientRect().top + window.scrollY <= line) on = i; });
+    targets.forEach((t, i) => (i === on ? t.a.setAttribute("aria-current", "location") : t.a.removeAttribute("aria-current")));
+  };
+  addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } }, { passive: true });
+  mark();
 })();

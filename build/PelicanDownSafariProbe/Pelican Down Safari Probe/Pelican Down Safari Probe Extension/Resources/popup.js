@@ -1,178 +1,210 @@
 const NATIVE_APP_ID = "com.example.pelicandown.safariprobe";
 
-const statusEl = document.getElementById("status");
-const urlInput = document.getElementById("url-input");
-const addBtn = document.getElementById("add-btn");
-const pingBtn = document.getElementById("ping-btn");
-const echoBtn = document.getElementById("echo-btn");
+const statusEl = document.getElementById("s");
+const startButton = document.getElementById("w");
+const noticeBox = document.getElementById("r");
+const mediaBox = document.getElementById("m");
 const tokenBox = document.getElementById("token-box");
 const tokenInput = document.getElementById("token-input");
-const saveTokenBtn = document.getElementById("save-token-btn");
-const messageEl = document.getElementById("message");
-const resultEl = document.getElementById("result");
+const saveTokenButton = document.getElementById("save-token-btn");
+const downloadIcon = document.getElementById("get");
 
 let activeTab = null;
+
+function theme(dark) {
+  const useDark = typeof dark === "boolean"
+    ? dark
+    : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.classList.toggle("dark", useDark);
+}
 
 function setStatus(text, kind = "") {
   statusEl.textContent = text;
   statusEl.className = kind;
 }
 
-function setMessage(text, kind = "") {
-  messageEl.textContent = text;
-  messageEl.className = kind;
+function setNotice(text, kind = "") {
+  noticeBox.replaceChildren();
+  if (!text) {
+    noticeBox.hidden = true;
+    return;
+  }
+  const paragraph = document.createElement("p");
+  paragraph.textContent = text;
+  if (kind) paragraph.className = kind;
+  noticeBox.append(paragraph);
+  noticeBox.hidden = false;
 }
 
-function setBusy(busy) {
-  addBtn.disabled = busy;
-  pingBtn.disabled = busy;
-  echoBtn.disabled = busy;
-  saveTokenBtn.disabled = busy;
-}
-
-function updateTokenVisibility(response) {
-  const needsToken = response && (
-    response.tokenStatus === "sandbox_denied" ||
-    response.tokenStatus === "missing" ||
-    response.tokenStatus === "invalid" ||
-    response.code === "sandbox_token_denied" ||
-    response.code === "token_missing" ||
-    response.code === "unauthorized"
+function tokenRequired(response) {
+  return response && (
+    ["sandbox_denied", "missing", "invalid"].includes(response.tokenStatus) ||
+    ["sandbox_token_denied", "token_missing", "token_invalid", "unauthorized"].includes(response.code)
   );
-  tokenBox.hidden = !needsToken;
 }
 
 async function sendNative(payload) {
   return browser.runtime.sendNativeMessage(NATIVE_APP_ID, payload);
 }
 
-async function refreshStatus() {
-  setStatus("Checking...");
-  try {
-    const response = await sendNative({ command: "ping" });
-    resultEl.textContent = JSON.stringify(response, null, 2);
-    updateTokenVisibility(response);
+function updateConnection(response) {
+  const connected = !!(response && response.ok && response.authorized);
+  const running = !!(response && response.running);
+  startButton.hidden = connected || running;
+  tokenBox.hidden = !tokenRequired(response);
 
-    if (response && response.ok && response.authorized) {
-      setStatus("Connected", "ok");
-      setMessage("Ready to send downloads to Pelican Down.", "ok");
-    } else if (response && response.running && !response.authorized) {
-      setStatus("Not authorized", "err");
-      setMessage(response.error || "Token authorization failed.", "err");
-    } else {
-      setStatus("Disconnected", "err");
-      setMessage((response && response.error) || "Pelican Down is not running.", "err");
-    }
-  } catch (error) {
-    setStatus("Native error", "err");
-    setMessage(String(error), "err");
-    resultEl.textContent = String(error);
+  if (response && response.app && typeof response.app.dark === "boolean") {
+    theme(response.app.dark);
+  }
+
+  if (connected) {
+    setStatus("Connected", "on");
+    setNotice("");
+  } else if (running) {
+    setStatus("Not authorized", "off");
+    setNotice(response.error || "Pelican Down could not authorize this Safari extension.");
+  } else {
+    setStatus("Pelican Down is closed", "off");
+    const showError = response && response.error && response.code !== "app_closed";
+    setNotice(showError ? response.error : "");
   }
 }
 
-addBtn.addEventListener("click", async () => {
-  const url = urlInput.value.trim();
-  if (!url) {
-    setMessage("Enter a valid http://, https://, or ftp:// URL.", "err");
-    return;
-  }
-
-  setBusy(true);
-  setMessage("Sending to Pelican Down...");
-
+async function refreshConnection() {
+  setStatus("Checking...");
   try {
-    const response = await sendNative({
-      command: "add",
-      url,
+    const response = await sendNative({ command: "ping" });
+    updateConnection(response);
+    return response;
+  } catch (error) {
+    startButton.hidden = false;
+    setStatus("Native connection error", "off");
+    setNotice(String(error));
+    console.error("Pelican Down Safari popup: connection check failed.", error);
+    return null;
+  }
+}
+
+function formatSize(bytes) {
+  if (!bytes) return "";
+  return bytes >= 10 * 1048576
+    ? `${Math.round(bytes / 1048576)} MB`
+    : `${(bytes / 1048576).toFixed(1)} MB`;
+}
+
+function mediaButton(item) {
+  const button = document.createElement("button");
+  const icon = downloadIcon.cloneNode(true);
+  icon.removeAttribute("id");
+  icon.hidden = false;
+  const label = document.createElement("b");
+  label.textContent = item.h ? `${item.h}p` : `${item.kind || "Media"} file`;
+  button.append(icon, label);
+
+  if (item.only) {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = "No sound";
+    button.append(tag);
+  }
+  if (item.h) {
+    const type = document.createElement("i");
+    type.textContent = item.kind || "";
+    button.append(type);
+  }
+  const sizeText = formatSize(item.size);
+  if (sizeText) {
+    const size = document.createElement("i");
+    size.textContent = sizeText;
+    button.append(size);
+  }
+  button.title = item.url;
+  button.addEventListener("click", () => submitMedia(item, button));
+  return button;
+}
+
+async function loadMedia() {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    activeTab = tab || null;
+    if (!activeTab || !/^(https?|ftp):/i.test(activeTab.url || "")) {
+      return;
+    }
+
+    const items = await browser.tabs.sendMessage(activeTab.id, {
+      type: "pelican-down:get-media"
+    });
+    if (Array.isArray(items) && items.length) {
+      mediaBox.replaceChildren(...items.slice(0, 20).map(mediaButton));
+    }
+  } catch (error) {
+    console.error("Pelican Down Safari popup: could not read media from this page.", error);
+  }
+}
+
+async function submitMedia(item, button) {
+  button.disabled = true;
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: "pelican-down:add",
+      url: item.url,
       referer: (activeTab && activeTab.url) || "",
+      filename: "",
       ua: navigator.userAgent || ""
     });
+    if (!response || !response.ok) {
+      throw new Error((response && response.error) || "Pelican Down did not accept this media.");
+    }
+    setStatus("Added to Pelican Down", "on");
+    setNotice("");
+  } catch (error) {
+    button.disabled = false;
+    setStatus("Could not add media", "off");
+    setNotice(String(error));
+  }
+}
 
-    resultEl.textContent = JSON.stringify(response, null, 2);
-    updateTokenVisibility(response);
-
-    if (response && response.ok) {
-      setStatus("Connected", "ok");
-      setMessage("Download sent to Pelican Down.", "ok");
-    } else {
-      setMessage((response && response.error) || "Failed to add download.", "err");
+startButton.addEventListener("click", async () => {
+  startButton.disabled = true;
+  setStatus("Starting...");
+  setNotice("");
+  try {
+    const response = await sendNative({ command: "wake" });
+    updateConnection(response);
+    if (!response || !response.ok || !response.authorized) {
+      setNotice((response && response.error) || "Pelican Down did not start.");
     }
   } catch (error) {
-    setMessage(String(error), "err");
-    resultEl.textContent = String(error);
+    setStatus("Could not start Pelican Down", "off");
+    setNotice(String(error));
   } finally {
-    setBusy(false);
+    startButton.disabled = false;
   }
 });
 
-saveTokenBtn.addEventListener("click", async () => {
+saveTokenButton.addEventListener("click", async () => {
   const token = tokenInput.value.trim();
   if (!token) {
-    setMessage("Paste the token from ~/Library/Application Support/Pelican Down/token.", "err");
+    setNotice("Paste the token from ~/Library/Application Support/Pelican Down/token.", "error");
     return;
   }
-
-  setBusy(true);
-  setMessage("Saving token...");
+  saveTokenButton.disabled = true;
   try {
-    const saved = await sendNative({ command: "setToken", token });
-    resultEl.textContent = JSON.stringify(saved, null, 2);
-    if (saved && saved.ok) {
-      tokenInput.value = "";
-      await refreshStatus();
-    } else {
-      setMessage((saved && saved.error) || "Failed to save token.", "err");
+    const response = await sendNative({ command: "setToken", token });
+    if (!response || !response.ok) {
+      throw new Error((response && response.error) || "Could not save the token.");
     }
+    tokenInput.value = "";
+    tokenBox.hidden = true;
+    await refreshConnection();
   } catch (error) {
-    setMessage(String(error), "err");
-    resultEl.textContent = String(error);
+    setNotice(String(error), "error");
   } finally {
-    setBusy(false);
-  }
-});
-
-pingBtn.addEventListener("click", async () => {
-  setBusy(true);
-  await refreshStatus();
-  setBusy(false);
-});
-
-echoBtn.addEventListener("click", async () => {
-  setBusy(true);
-  setMessage("Testing native echo...");
-  try {
-    const response = await sendNative({
-      command: "echo",
-      url: urlInput.value.trim() || (activeTab && activeTab.url) || "",
-      title: (activeTab && activeTab.title) || ""
-    });
-    resultEl.textContent = JSON.stringify(response, null, 2);
-    if (response && response.echo) {
-      setMessage("Native echo successful.", "ok");
-    } else {
-      setMessage("Unexpected echo response.", "err");
-    }
-  } catch (error) {
-    setMessage(String(error), "err");
-    resultEl.textContent = String(error);
-  } finally {
-    setBusy(false);
+    saveTokenButton.disabled = false;
   }
 });
 
 (async () => {
-  try {
-    const [tab] = await browser.tabs.query({
-      active: true,
-      currentWindow: true
-    });
-    activeTab = tab || null;
-    if (activeTab && activeTab.url && /^(https?|ftp):/i.test(activeTab.url)) {
-      urlInput.value = activeTab.url;
-    }
-  } catch (error) {
-    console.error("Pelican Down Safari probe:", error);
-  }
-
-  await refreshStatus();
+  theme();
+  await Promise.all([refreshConnection(), loadMedia()]);
 })();

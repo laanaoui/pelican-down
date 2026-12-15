@@ -151,6 +151,30 @@
     return rect;
   }
 
+  browser.runtime.onMessage.addListener(message => {
+    if (!message || message.type !== "pelican-down:get-media") {
+      return undefined;
+    }
+
+    const items = new Map();
+    for (const element of document.querySelectorAll("video, audio[controls]")) {
+      if (!visible(element)) {
+        continue;
+      }
+      for (const choice of sourceChoices(element)) {
+        if (!items.has(choice.url)) {
+          items.set(choice.url, {
+            url: choice.url,
+            kind: choice.kind,
+            h: choice.height,
+            size: 0
+          });
+        }
+      }
+    }
+    return [...items.values()].slice(0, 20);
+  });
+
   function skippedSite(hostname, rawList) {
     return (rawList || "").split(/\s+/).filter(Boolean).some(pattern => {
       if (pattern.includes("*")) {

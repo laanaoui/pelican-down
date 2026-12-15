@@ -73,6 +73,7 @@
             { "path": "Resources/manifest.json", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/icon256.png", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/content.js", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
+            { "path": "Resources/safari-content.js", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/icon32.png", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
           ],
         },

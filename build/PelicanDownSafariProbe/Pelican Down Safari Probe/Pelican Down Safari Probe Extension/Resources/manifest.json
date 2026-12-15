@@ -3,11 +3,28 @@
   "name": "Pelican Down Safari Probe",
   "short_name": "Pelican Down",
   "version": "0.1.0",
-  "description": "Tests communication between Safari and the Pelican Down native application.",
+  "description": "Send pages, links, and detected media to Pelican Down.",
   "permissions": [
     "activeTab",
     "nativeMessaging",
     "contextMenus"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "safari-content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
   ],
   "background": {
     "service_worker": "safari-background.js"

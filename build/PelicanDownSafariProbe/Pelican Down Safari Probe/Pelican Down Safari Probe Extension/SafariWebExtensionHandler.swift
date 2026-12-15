@@ -62,6 +62,8 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             handleWake(context: context)
         case "add":
             handleAdd(payload: payload, context: context)
+        case "video":
+            handleVideo(payload: payload, context: context)
         case "settoken":
             handleSetToken(payload: payload, context: context)
         default:
@@ -347,6 +349,85 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 "status": status,
                 "code": "server_error",
                 "error": "Pelican Down returned HTTP \(status)."
+            ])
+        }.resume()
+    }
+
+    private func handleVideo(payload: [String: Any], context: NSExtensionContext) {
+        let page = (payload["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard isValidDownloadURL(page),
+              let scheme = URL(string: page)?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            complete(context, with: [
+                "ok": false,
+                "code": "invalid_request",
+                "error": "A valid http:// or https:// page URL is required."
+            ])
+            return
+        }
+
+        let tokenResult = loadToken()
+        guard case .loaded(let token) = tokenResult else {
+            complete(context, with: [
+                "ok": false,
+                "code": tokenResult.failureCode ?? "token_unavailable",
+                "error": tokenResult.failureMessage ?? "Could not load Pelican Down authorization token."
+            ])
+            return
+        }
+
+        guard let url = serverURL(path: "/video"),
+              let bodyData = try? JSONSerialization.data(withJSONObject: ["url": page]) else {
+            complete(context, with: [
+                "ok": false,
+                "code": "encoding_error",
+                "error": "Failed to encode the media request."
+            ])
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 4.0
+        request.httpBody = bodyData
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(token, forHTTPHeaderField: "X-Token")
+        request.setValue("safari", forHTTPHeaderField: "X-Pelican-Down-Client")
+
+        nonisolated(unsafe) let extensionContext = context
+        session.dataTask(with: request) { [weak self] data, response, error in
+            guard let self else {
+                extensionContext.completeRequest(returningItems: nil, completionHandler: nil)
+                return
+            }
+
+            if let error {
+                let mapped = self.mapNetworkError(error)
+                self.complete(extensionContext, with: [
+                    "ok": false,
+                    "code": mapped.code,
+                    "error": mapped.message
+                ])
+                return
+            }
+
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200,
+                  let data,
+                  let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                self.complete(extensionContext, with: [
+                    "ok": false,
+                    "code": status == 403 ? "unauthorized" : "server_error",
+                    "error": status == 403
+                        ? "Pelican Down rejected the Safari authorization token (HTTP 403)."
+                        : "Pelican Down returned HTTP \(status) while checking media."
+                ])
+                return
+            }
+
+            self.complete(extensionContext, with: [
+                "ok": true,
+                "result": result
             ])
         }.resume()
     }

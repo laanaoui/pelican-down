@@ -3,6 +3,7 @@
   if (previous && typeof previous.stop === "function") {
     previous.stop();
   }
+  document.querySelectorAll("pelican-down-media, pelican-down-bar").forEach(element => element.remove());
 
   const MIN_WIDTH = 180;
   const VIDEO_HEIGHT = 90;
@@ -588,13 +589,14 @@
     const isAudio = element.localName === "audio";
     const title = isAudio ? "Download this sound" : "Download this video";
     const bar = el("div", "bar");
-    trigger = makeButton("go", title, () => {
+    trigger = makeButton("go", "", () => {
       if (open) {
         closeMenu();
       } else {
         openChoices(element);
       }
     }, el("span", "tile", appLogo()), el("span", "", title));
+    trigger.setAttribute("aria-label", title);
     trigger.setAttribute("aria-haspopup", "menu");
     trigger.setAttribute("aria-expanded", "false");
     bar.append(

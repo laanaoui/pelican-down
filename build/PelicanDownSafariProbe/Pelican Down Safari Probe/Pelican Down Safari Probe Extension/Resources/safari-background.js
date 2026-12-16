@@ -55,6 +55,15 @@ browser.runtime.onMessage.addListener(message => {
       ua: message.ua || ""
     });
   }
+  if (message.type === "pelican-down:add-all") {
+    return withPelicanDown({
+      command: "add",
+      url: "",
+      links: Array.isArray(message.links) ? message.links.slice(0, 2000) : [],
+      referer: message.referer || "",
+      ua: message.ua || ""
+    });
+  }
   if (message.type === "pelican-down:wake") {
     return sendNative({ command: "wake" });
   }

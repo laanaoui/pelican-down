@@ -8,7 +8,7 @@ const html = readFileSync(new URL("popup.html", directory), "utf8");
 const script = readFileSync(new URL("popup.js", directory), "utf8");
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 
-async function popup(t, { detected = [], direct = [], missingFrame = false } = {}) {
+async function popup(t, { detected = [], direct = [], missingFrame = false, preferences = { captureLinks: false, paused: false } } = {}) {
   const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://extension.invalid/popup.html" });
   const w = dom.window;
   const messages = [];
@@ -20,6 +20,11 @@ async function popup(t, { detected = [], direct = [], missingFrame = false } = {
       async sendNativeMessage() { return { ok: true, running: true, authorized: true, app: {} }; },
       async sendMessage(message) {
         messages.push(message);
+        if (message.type === "pelican-down:get-capture-preferences") return preferences;
+        if (message.type === "pelican-down:set-capture-preferences") {
+          preferences = { ...preferences, ...message.preferences };
+          return preferences;
+        }
         return message.type === "pelican-down:media" ? detected : { ok: true };
       }
     },
@@ -63,4 +68,22 @@ test("popup updates live and removes stale choices after navigation", async t =>
   await settle();
   assert.equal(p.w.document.querySelectorAll("#m button").length, 0);
   assert.ok(p.w.document.querySelector("#m .none"));
+});
+
+test("popup exposes opt-in link capture and a working pause switch", async t => {
+  const p = await popup(t);
+  const capture = p.w.document.getElementById("capture-links");
+  const pause = p.w.document.getElementById("p");
+  assert.equal(capture.checked, false);
+  assert.equal(pause.disabled, true);
+  capture.checked = true;
+  capture.dispatchEvent(new p.w.Event("change"));
+  await settle();
+  assert.equal(pause.disabled, false);
+  assert.equal(p.messages.at(-1).preferences.captureLinks, true);
+  pause.checked = true;
+  pause.dispatchEvent(new p.w.Event("change"));
+  await settle();
+  assert.equal(p.messages.at(-1).preferences.paused, true);
+  assert.equal(p.w.document.getElementById("ph").hidden, false);
 });

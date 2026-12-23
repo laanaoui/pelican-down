@@ -41,6 +41,9 @@
   let shadowScanAt = 0;
   let publishedMedia = "";
   let focusChoices = false;
+  let capturePreferences = { captureLinks: false, paused: false };
+  let captureApp = null;
+  const captures = new Map();
 
   globalThis.pelicanDownSafariMedia = {
     stop() {
@@ -50,6 +53,8 @@
       clearTimeout(scanTimeout);
       clearTimeout(settingsTimeout);
       clearTimeout(noticeTimeout);
+      for (const timeout of captures.values()) clearTimeout(timeout);
+      captures.clear();
       noticeHost?.remove();
       observer.disconnect();
       browser.runtime.onMessage.removeListener(getMedia);
@@ -214,25 +219,16 @@
   }
 
   function getMedia(message) {
+    if (message?.type === "pelican-down:capture-preferences") {
+      capturePreferences = { ...capturePreferences, ...message.preferences };
+      return Promise.resolve(true);
+    }
     if (message?.type === "pelican-down:media-changed") {
       if (open && player) openChoices(player, !!menu?.contains(shadow?.activeElement));
       return undefined;
     }
     if (message?.type === "pelican-down:notice") {
-      clearTimeout(noticeTimeout);
-      noticeHost?.remove();
-      noticeHost = document.createElement("pelican-down-notice");
-      noticeHost.style.cssText = "position: fixed !important; z-index: 2147483647 !important; right: 12px !important; top: 12px !important;";
-      const root = noticeHost.attachShadow({ mode: "closed" });
-      const text = el("p", "say error", String(message.text || "Could not send this download to Pelican Down."));
-      text.setAttribute("role", "alert");
-      const dark = settings?.dark ?? matchMedia("(prefers-color-scheme: dark)").matches;
-      const notice = el("div", dark ? "ui dark" : "ui light", el("div", "head", text,
-        makeButton("", "Close", () => noticeHost?.remove(), "Close")));
-      notice.style.cssText = "background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-width: min(360px, calc(100vw - 24px));";
-      root.append(style.cloneNode(true), notice);
-      (document.fullscreenElement || document.documentElement).append(noticeHost);
-      noticeTimeout = setTimeout(() => noticeHost?.remove(), 10000);
+      showNotice(String(message.text || "Could not send this download to Pelican Down."), null, true);
       return Promise.resolve(true);
     }
     if (message?.type === "pelican-down:get-links") {
@@ -253,6 +249,73 @@
     return Promise.resolve(collectMedia());
   }
   browser.runtime.onMessage.addListener(getMedia);
+
+  function showNotice(message, fallback = null, error = false) {
+    clearTimeout(noticeTimeout);
+    noticeHost?.remove();
+    noticeHost = document.createElement("pelican-down-notice");
+    noticeHost.style.cssText = "position: fixed !important; z-index: 2147483647 !important; right: 12px !important; top: 12px !important;";
+    const root = noticeHost.attachShadow({ mode: "closed" });
+    const text = el("p", error ? "say error" : "say", message);
+    text.setAttribute("role", error ? "alert" : "status");
+    const dark = settings?.dark ?? matchMedia("(prefers-color-scheme: dark)").matches;
+    const notice = el("div", dark ? "ui dark" : "ui light", text);
+    notice.style.cssText = "background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-width: min(360px, calc(100vw - 24px));";
+    const actions = el("div", "foot");
+    if (fallback) {
+      noticeHost.setAttribute("data-capture-fallback", "");
+      const link = el("a", "", "Continue in Safari");
+      link.href = fallback.url;
+      link.target = fallback.target;
+      link.rel = "noopener";
+      if (fallback.download || fallback.filename) link.setAttribute("download", fallback.filename);
+      link.style.cssText = "display: block; padding: 8px; color: var(--link);";
+      link.addEventListener("click", event => {
+        event.stopPropagation();
+        noticeTimeout = setTimeout(() => noticeHost?.remove(), 0);
+      });
+      actions.append(link);
+    }
+    actions.append(makeButton("", "Close", () => noticeHost?.remove(), "Close"));
+    notice.append(actions);
+    root.append(style.cloneNode(true), notice);
+    (document.fullscreenElement || document.documentElement).append(noticeHost);
+    if (!fallback) noticeTimeout = setTimeout(() => noticeHost?.remove(), 10000);
+  }
+
+  async function captureClick(event) {
+    const anchor = event.composedPath().find(node => node?.localName === "a" && node.hasAttribute("href"));
+    const choice = globalThis.pelicanDownSafariCapture?.choose(anchor, event, captureApp, capturePreferences);
+    if (!choice) return;
+    if ((captures.size && !captures.has(choice.url)) ||
+        (noticeHost?.isConnected && noticeHost.hasAttribute("data-capture-fallback"))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (captures.has(choice.url)) return;
+    const page = location.href;
+    let timeout;
+    const expired = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Pelican Down did not confirm receipt in time.")), 15000);
+    });
+    captures.set(choice.url, timeout);
+    showNotice("Sending this download to Pelican Down…");
+    try {
+      const response = await Promise.race([expired, browser.runtime.sendMessage({
+        type: "pelican-down:capture-link", url: choice.url, filename: choice.filename,
+        force: choice.force, deadline: Date.now() + 15000, ua: navigator.userAgent || ""
+      })]);
+      if (stopped || page !== location.href) return;
+      if (!response?.ok) throw new Error(response?.error || "Pelican Down did not accept this link.");
+      showNotice("Sent to Pelican Down. Confirm the download in the app.");
+    } catch (error) {
+      if (!stopped && page === location.href) {
+        showNotice(`${error.message || error} Check Pelican Down before continuing in Safari to avoid a second download.`, choice, true);
+      }
+    } finally {
+      clearTimeout(timeout);
+      captures.delete(choice.url);
+    }
+  }
 
   function collectMedia() {
     const items = new Map();
@@ -807,6 +870,7 @@
   for (const event of ["loadedmetadata", "play", "playing", "emptied", "resize"]) {
     document.addEventListener(event, scheduleScan, { capture: true, signal });
   }
+  document.addEventListener("click", captureClick, { signal });
   addEventListener("scroll", scheduleScan, { passive: true, capture: true, signal });
   addEventListener("resize", scheduleScan, { passive: true, signal });
   document.addEventListener("fullscreenchange", () => {
@@ -823,6 +887,8 @@
     try {
       const response = await browser.runtime.sendMessage({ type: "pelican-down:settings" });
       if (stopped) return;
+      capturePreferences = response?.capturePreferences || capturePreferences;
+      captureApp = response?.captureApp || response?.app || captureApp;
       settingsAuthorized = !!(response && response.ok && response.authorized);
       // Keep the last settings when the app is closed, including disabled panels.
       if (response?.app) {

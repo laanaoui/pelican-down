@@ -12,6 +12,37 @@ const downloadIcon = document.getElementById("get");
 let activeTab = null;
 let mediaRequest = 0;
 const emptyMedia = mediaBox.firstElementChild.cloneNode(true);
+const captureLinks = document.getElementById("capture-links");
+const pauseCapture = document.getElementById("p");
+
+function showCapturePreferences(preferences) {
+  captureLinks.checked = !!preferences?.captureLinks;
+  pauseCapture.checked = !!preferences?.paused;
+  captureLinks.disabled = false;
+  pauseCapture.disabled = !captureLinks.checked;
+  document.getElementById("ph").hidden = !pauseCapture.checked || !captureLinks.checked;
+}
+
+async function loadCapturePreferences() {
+  try {
+    showCapturePreferences(await browser.runtime.sendMessage({ type: "pelican-down:get-capture-preferences" }));
+  } catch (error) {
+    setNotice(`Could not read link capture settings: ${error}`);
+  }
+}
+
+async function saveCapturePreferences() {
+  const preferences = { captureLinks: captureLinks.checked, paused: pauseCapture.checked };
+  captureLinks.disabled = pauseCapture.disabled = true;
+  try {
+    showCapturePreferences(await browser.runtime.sendMessage({ type: "pelican-down:set-capture-preferences", preferences }));
+  } catch (error) {
+    await loadCapturePreferences();
+    setNotice(`Could not save link capture settings: ${error}`);
+  }
+}
+captureLinks.addEventListener("change", saveCapturePreferences);
+pauseCapture.addEventListener("change", saveCapturePreferences);
 
 function theme(dark) {
   const useDark = typeof dark === "boolean"
@@ -160,6 +191,7 @@ async function submitMedia(item, button) {
   try {
     const response = await browser.runtime.sendMessage({
       type: "pelican-down:add",
+      tab: activeTab?.id,
       url: item.url,
       referer: item.referer || activeTab?.url || "",
       filename: "",
@@ -224,5 +256,5 @@ saveTokenButton.addEventListener("click", async () => {
 
 (async () => {
   theme();
-  await Promise.all([refreshConnection(), loadMedia()]);
+  await Promise.all([refreshConnection(), loadMedia(), loadCapturePreferences()]);
 })();

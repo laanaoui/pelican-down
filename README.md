@@ -143,6 +143,7 @@ Pelican Down anyway (both can be changed in Settings).
 A Safari extension for macOS is being developed on this branch. It offers the same media panel
 and **Download with Pelican Down** right-click menu, with a native bridge to the app.
 See [Safari setup, tests and remaining differences](docs/safari-extension.md).
+The [Safari limitations and workarounds](docs/safari-limitations.md) explain optional file-link capture.
 
 ## Videos
 

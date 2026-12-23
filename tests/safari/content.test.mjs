@@ -4,6 +4,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 
 const script = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-content.js", import.meta.url), "utf8");
+const captureScript = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-capture.js", import.meta.url), "utf8");
 const connected = app => ({ ok: true, authorized: true, app: { panels: true, prefetch: false, ...app } });
 const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
@@ -19,6 +20,8 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
   let response = connected(app);
   let videoResponse = { ok: false, error: "Video helper unavailable" };
   let detectedMedia = [];
+  let captureResponse = { ok: true };
+  let captureListener;
   w.setTimeout = (fn, delay) => { timers.set(++nextTimer, { fn, delay }); return nextTimer; };
   w.clearTimeout = id => timers.delete(id);
   w.setInterval = w.setTimeout;
@@ -33,6 +36,7 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
   const addEvent = w.EventTarget.prototype.addEventListener;
   w.EventTarget.prototype.addEventListener = function (type, listener, options) {
     if (type === "click" && this.localName === "button") clicks.set(this, listener);
+    if (type === "click" && this === w.document) captureListener = listener;
     return addEvent.call(this, type, listener, options);
   };
   w.browser = { runtime: {
@@ -44,6 +48,7 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
       if (message.type === "pelican-down:wake") return connected({});
       if (message.type === "pelican-down:video") return videoResponse;
       if (message.type === "pelican-down:media") return detectedMedia;
+      if (message.type === "pelican-down:capture-link") return captureResponse;
       return { ok: true };
     }
   } };
@@ -69,14 +74,22 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
     clicks.get(button)({ isTrusted: true, preventDefault() {}, stopPropagation() {} });
     await settle();
   }
-  function inject() { w.eval(script); }
+  async function clickLink(anchor, extra = {}) {
+    let prevented = false;
+    await captureListener({ isTrusted: true, cancelable: true, button: 0, composedPath: () => [anchor],
+      preventDefault() { prevented = true; }, stopImmediatePropagation() {}, ...extra });
+    await settle();
+    return prevented;
+  }
+  function inject() { w.eval(captureScript); w.eval(script); }
   inject();
   await settle();
   await run(250);
   t.after(() => { w.pelicanDownSafariMedia.stop(); w.close(); });
-  return { w, timers, listeners, roots, messages, media, run, host, root, send, click, inject,
+  return { w, timers, listeners, roots, messages, media, run, host, root, send, click, clickLink, inject,
     setResponse(value) { response = value; },
     setDetectedMedia(value) { detectedMedia = value; },
+    setCaptureResponse(value) { captureResponse = value; },
     setVideoResponse(value) { videoResponse = value; } };
 }
 
@@ -239,4 +252,65 @@ test("publishes frame media even when the app has disabled the media panel", asy
   assert.equal(p.host(), null);
   const publication = p.messages.find(message => message.type === "pelican-down:publish-media");
   assert.equal(publication.items[0].url, "https://example.com/movie.mp4");
+});
+
+const captureSettings = { ...connected({ capture: true, exts: "zip", prevent: "Alt", force: "Ctrl" }),
+  capturePreferences: { captureLinks: true, paused: false } };
+
+test("opt-in link capture holds a file click until the app acknowledges it", async t => {
+  const p = await page(t, '<a href="/file.zip">File</a>');
+  const anchor = p.w.document.querySelector("a");
+  assert.equal(await p.clickLink(anchor), false, "capture is off by default");
+  p.setResponse(captureSettings);
+  await p.run(15000);
+  assert.equal(await p.clickLink(anchor), true);
+  assert.equal(p.messages.at(-1).type, "pelican-down:capture-link");
+  const notice = p.w.document.querySelector("pelican-down-notice");
+  assert.match(p.roots.get(notice).textContent, /Sent to Pelican Down/);
+  assert.equal(p.roots.get(notice).querySelector("a"), null);
+});
+
+test("failed link capture retains a user-controlled Safari fallback", async t => {
+  const p = await page(t, '<a href="/file.zip" download="archive.zip" target="_blank">File</a>');
+  p.setResponse(captureSettings);
+  await p.run(15000);
+  p.setCaptureResponse({ ok: false, error: "App unavailable" });
+  assert.equal(await p.clickLink(p.w.document.querySelector("a")), true);
+  const notice = p.w.document.querySelector("pelican-down-notice");
+  const root = p.roots.get(notice);
+  assert.match(root.textContent, /Check Pelican Down/);
+  assert.equal(root.querySelector("a").href, "https://example.com/file.zip");
+  assert.equal(root.querySelector("a").target, "_blank");
+  assert.equal(root.querySelector("a").download, "archive.zip");
+  assert.equal(p.messages.filter(message => message.type === "pelican-down:capture-link").length, 1);
+  assert.equal(await p.clickLink(p.w.document.querySelector("a")), false, "leave other clicks to Safari while recovery is pending");
+});
+
+test("pause changes apply immediately and preserve private-tab exclusion", async t => {
+  const p = await page(t, '<a href="/file.zip">File</a>');
+  p.setResponse({ ...captureSettings, capturePreferences: { captureLinks: true, private: true } });
+  await p.run(15000);
+  await p.send({ type: "pelican-down:capture-preferences", preferences: { paused: false } });
+  assert.equal(await p.clickLink(p.w.document.querySelector("a")), false);
+  p.setResponse(captureSettings);
+  await p.run(15000);
+  await p.send({ type: "pelican-down:capture-preferences", preferences: { paused: true } });
+  assert.equal(await p.clickLink(p.w.document.querySelector("a")), false);
+});
+
+test("unacknowledged capture times out to a persistent Safari recovery link", async t => {
+  const p = await page(t, '<a href="/file.zip" download>File</a>');
+  p.setResponse(captureSettings);
+  await p.run(15000);
+  p.setCaptureResponse(new Promise(() => {}));
+  const clicking = p.clickLink(p.w.document.querySelector("a"));
+  await settle();
+  await p.run(15000);
+  await clicking;
+  const notice = p.w.document.querySelector("pelican-down-notice");
+  const root = p.roots.get(notice);
+  assert.match(root.textContent, /in time/);
+  assert.equal(root.querySelector("a").hasAttribute("download"), true);
+  assert.equal(root.querySelector("a").download, "");
+  assert.equal(p.messages.filter(message => message.type === "pelican-down:capture-link").length, 1);
 });

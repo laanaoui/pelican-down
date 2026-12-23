@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 const script = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-background.js", import.meta.url), "utf8");
 const mediaScript = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-media.js", import.meta.url), "utf8");
+const captureScript = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-capture.js", import.meta.url), "utf8");
 
 function background() {
   const callbacks = {};
@@ -14,12 +15,19 @@ function background() {
   const updates = [];
   const cookieQueries = [];
   const injections = [];
+  const stored = {};
+  let stores = [{ id: "0", tabIds: [7] }];
   let ready = { ok: true, authorized: true, app: { menu: true } };
   let links = ["https://example.com/one", "https://example.com/two"];
   const event = name => ({ addListener(fn) { callbacks[name] = fn; } });
   const browser = {
+    storage: { local: {
+      async get() { return { ...stored }; },
+      async set(value) { Object.assign(stored, value); }
+    } },
     scripting: { async executeScript(options) { injections.push(options); } },
     cookies: {
+      async getAllCookieStores() { return stores; },
       async getAll(query) {
         cookieQueries.push(query);
         return [{ name: "session", value: "test-value" }];
@@ -46,6 +54,7 @@ function background() {
       onUpdated: event("updated"),
       onRemoved: event("removed"),
       async query() { return [{ id: 7 }, { id: 8, discarded: true }]; },
+      async get(id) { return { id }; },
       async sendMessage(id, message, options) {
         tabMessages.push({ id, message, options });
         return links;
@@ -53,10 +62,11 @@ function background() {
     }
   };
   const context = vm.createContext({ browser, URL, navigator: { userAgent: "Safari test" }, console: { error() {} } });
-  context.importScripts = () => vm.runInContext(mediaScript, context);
+  context.importScripts = (...files) => { for (const file of files) vm.runInContext(file === "safari-capture.js" ? captureScript : mediaScript, context); };
   vm.runInContext(script, context);
   const click = info => callbacks.click({ menuItemId: "pelican-down", pageUrl: "https://example.com/page", ...info }, { id: 7 });
-  return { callbacks, native, tabMessages, menus, updates, cookieQueries, injections, click,
+  return { callbacks, native, tabMessages, menus, updates, cookieQueries, injections, stored, click,
+    setStores(value) { stores = value; },
     setReady(value) { ready = value; }, setLinks(value) { links = value; } };
 }
 
@@ -122,4 +132,70 @@ test("bulk requests respect the 2000-link cap", async () => {
   const b = background();
   await b.callbacks.message({ type: "pelican-down:add-all", links: Array(2001).fill("https://example.com/file") });
   assert.equal(b.native[1].links.length, 2000);
+});
+
+test("capture stays off by default and preference changes are broadcast to pages", async () => {
+  const b = background();
+  assert.equal((await b.callbacks.message({ type: "pelican-down:get-capture-preferences" })).captureLinks, false);
+  await b.callbacks.message({ type: "pelican-down:set-capture-preferences", preferences: { captureLinks: true, paused: true } });
+  assert.equal(b.stored.captureLinks, true);
+  assert.equal(b.stored.paused, true);
+  assert.equal(b.tabMessages[0].message.type, "pelican-down:capture-preferences");
+});
+
+test("capture rejects paused and private requests before waking the app", async () => {
+  const b = background();
+  b.stored.captureLinks = true;
+  b.stored.paused = true;
+  const message = { type: "pelican-down:capture-link", url: "https://example.com/file.zip" };
+  assert.equal((await b.callbacks.message(message, { tab: { id: 7 } })).ok, false);
+  b.stored.paused = false;
+  assert.equal((await b.callbacks.message(message, { tab: { id: 7, incognito: true } })).ok, false);
+  assert.equal(b.native.length, 0);
+});
+
+test("expired link capture does not start the app or submit a download", async () => {
+  const b = background();
+  b.stored.captureLinks = true;
+  const response = await b.callbacks.message({ type: "pelican-down:capture-link", url: "https://example.com/file.zip", deadline: 0 },
+    { tab: { id: 7 }, url: "https://example.com/page" });
+  assert.equal(response.ok, false);
+  assert.equal(b.native.length, 0);
+});
+
+test("capture rechecks current app exclusions before sending a URL", async () => {
+  const b = background();
+  b.stored.captureLinks = true;
+  b.setReady({ ok: true, authorized: true, app: { capture: true, exts: "zip", skip: "example.com" } });
+  const sender = { tab: { id: 7 }, url: "https://example.com/page" };
+  const message = { type: "pelican-down:capture-link", url: "https://example.com/file.zip" };
+  assert.equal((await b.callbacks.message(message, sender)).ok, false);
+  assert.equal(b.native.filter(message => message.command === "add").length, 0);
+  assert.equal((await b.callbacks.message({ ...message, force: true }, sender)).ok, true);
+  assert.equal(b.native.at(-1).referer, sender.url);
+});
+
+test("content scripts cannot change the user's capture preferences", async () => {
+  const b = background();
+  assert.equal(b.callbacks.message({ type: "pelican-down:set-capture-preferences", preferences: { captureLinks: true } },
+    { tab: { id: 7 } }), undefined);
+  assert.equal(b.stored.captureLinks, undefined);
+});
+
+test("manual downloads use the cookie store assigned to the source tab", async () => {
+  const b = background();
+  b.setStores([{ id: "regular", tabIds: [1] }, { id: "private-test-store", tabIds: [7] }]);
+  await b.callbacks.message({ type: "pelican-down:add", url: "https://example.com/file.zip" }, { tab: { id: 7, incognito: true } });
+  assert.equal(b.cookieQueries[0].storeId, "private-test-store");
+});
+
+test("private downloads never fall back to cookies from a default or unidentified store", async () => {
+  for (const stores of [[], [{ id: "0", tabIds: [7] }]]) {
+    const b = background();
+    b.setStores(stores);
+    await b.callbacks.message({ type: "pelican-down:add", url: "https://example.com/file.zip" }, { tab: { id: 7, incognito: true } });
+    assert.equal(b.cookieQueries.length, 0);
+    assert.equal(b.native.at(-1).command, "add");
+    assert.equal(b.native.at(-1).cookies, undefined);
+  }
 });

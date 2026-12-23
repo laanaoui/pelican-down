@@ -31,9 +31,9 @@
   #r p:last-child { margin-bottom: 0 }
   #r button { margin-top: 8px }
   label { display: flex; align-items: center; gap: 8px; cursor: default }
-  #pause-row { height: 33px; margin: 0 -14px; padding: 0 14px; border-bottom: 1px solid var(--line) }
+  #capture-row, #pause-row { min-height: 32px; margin: 0 -14px; padding: 4px 14px; border-bottom: 1px solid var(--line) }
   input { accent-color: var(--accent); margin: 0; width: 15px; height: 15px }
-  #ph { margin: 4px 0 0 24px; font-size: 12px; color: var(--soft) }
+  #ph, #capture-help { margin: 8px 0; font-size: 12px; color: var(--soft) }
   #m { border: 1px solid var(--line); border-radius: 12px; background: var(--raised); padding: 4px; max-height: 260px; overflow: auto; scrollbar-width: thin }
   #m button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; background: none; text-align: left }
   #m button:hover:not(:disabled) { background: var(--hover) }
@@ -59,11 +59,16 @@
 <main>
   <button id="w" hidden>Start Pelican Down</button>
   <div id="r" role="status" hidden></div>
-  <label id="pause-row" title="Safari does not support pausing automatic download interception yet.">
-    <input type="checkbox" disabled aria-label="Pause automatic download capture">
-    Pause: let the browser keep its downloads
+  <label id="capture-row">
+    <input id="capture-links" type="checkbox" disabled>
+    Capture file links
   </label>
-  <p id="ph" hidden>Safari does not support automatic download interception yet.</p>
+  <label id="pause-row">
+    <input id="p" type="checkbox" disabled>
+    Pause: let Safari keep file links
+  </label>
+  <p id="capture-help">Sends clicks on file types enabled in Pelican Down to the app. Forms and other downloads stay in Safari.</p>
+  <p id="ph" hidden>Link capture is paused. Right-click downloads and media buttons still work.</p>
   <h2>Media on this page</h2>
   <div id="m"><p class="none">Nothing here yet. Start playing a video or a song on this page, then open this again.<br><br>On YouTube and similar sites, use the <b>Download this video</b> bar over the video instead.</p></div>
   <div id="token-box" hidden>

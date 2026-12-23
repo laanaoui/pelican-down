@@ -50,12 +50,17 @@ and saved authorization. The extension version is independent of the desktop rel
 | Fullscreen | Reattaches the media panel inside fullscreen player containers. Safari's native video fullscreen UI is separate. |
 | Keyboard | Supports arrows, Home, End and Escape in the format menu, and focuses choices when opened from the keyboard. |
 | Existing tabs | Reinjects the content script into permitted open tabs on installation, update and browser startup. |
-| Automatic browser downloads | Safari lacks the `downloads` API used by Chrome for pausing, transferring and cancelling downloads. The popup's pause checkbox is disabled. |
+| Automatic browser downloads | Safari lacks Chrome's `downloads` API. Optional **Capture file links** handles eligible link clicks before navigation; its pause switch is functional. Downloads already running in Safari cannot be taken over. |
 
 Safari 18 and newer support `cookies.getAll`; older supported Safari versions omit HTTP-only
 cookies and only expose the default cookie store. Website permissions and Safari's cookie policies
 still apply. See [MDN's cookie compatibility data](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/cookies.json)
 and [Apple's extension compatibility guidance](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility).
+
+See the [Safari limitations and workarounds](safari-limitations.md) for the full comparison,
+how to enable file-link capture, and cases that must remain in Safari. Individual downloads now
+use the source tab's cookie store when available; private downloads never use an unidentified
+or legacy default store as a fallback.
 
 The network observer uses Safari's nonblocking `webRequest` API; it does not intercept downloads.
 Manifest v3 network observation needs Safari 18 or newer, and response-header options are fully

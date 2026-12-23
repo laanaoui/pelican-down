@@ -1,0 +1,91 @@
+# Pelican Down for Safari
+
+The macOS Safari extension lives in
+`build/PelicanDownSafariProbe/Pelican Down Safari Probe/`. This directory contains source code,
+despite its historical `build/` name. Xcode's `xcuserdata` and `build/safari-probe-backup/` are local
+artifacts and are ignored.
+
+## Build and try it
+
+1. Build and open the desktop app from this branch (`cargo build`). The published desktop app
+   may predate the Safari authorization changes in `src/server.rs`.
+2. Open `Pelican Down Safari Probe.xcodeproj` in Xcode. Select your development team for both
+   targets, then run the containing app. The existing project uses Xcode 27's project format;
+   the app and extension deployment targets are macOS 12.0. Manifest v3 requires Safari 15.4 or newer.
+3. In Safari Settings > Extensions, enable **Pelican Down** and grant website access. For local
+   development, follow Apple's [unsigned extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension#Configure-Safari-in-macOS-to-run-unsigned-extensions).
+4. Open the extension popup. If it asks for authorization, copy the contents of
+   `~/Library/Application Support/Pelican Down/token` into the password field and save it.
+   Do not include that token in source control, screenshots or bug reports.
+5. Reload pages that were open before installing or updating the extension.
+
+For an unsigned compile check for both Mac architectures:
+
+```sh
+xcodebuild -project 'build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe.xcodeproj' \
+  -scheme 'Pelican Down Safari Probe' -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath /tmp/pelican-down-safari \
+  CODE_SIGNING_ALLOWED=NO 'ARCHS=arm64 x86_64' build
+```
+
+This verifies compilation; install and enable a development build to test native messaging in Safari.
+The bundle identifiers keep their existing probe names so an update preserves local registrations
+and saved authorization. The extension version is independent of the desktop release version.
+
+## Behavior compared with Chrome
+
+| Feature | Safari behavior |
+| --- | --- |
+| Popup and media panel | Uses the existing Chrome layout, labels, icons and download choices. |
+| Right-click menu | One **Download with Pelican Down** entry for pages, frames, links, images, video, audio and selected links. A page gathers its links, matching Chrome. |
+| Individual downloads | Sends the target URL, referring page, user agent and cookies exposed by Safari for the target URL. The desktop app asks for confirmation. |
+| Page and selection links | Deduplicates and caps requests at 2,000 links. Cookies from different sites are not combined into a batch. |
+| Settings | Refreshes theme, panel visibility, site exclusions, prefetch and menu preferences every 15 seconds while the page is open. |
+| Video helper | Wakes the app on demand and polls its existing helper for formats and subtitles. |
+| Web components | Finds players inside open shadow roots, with bounded discovery every four seconds. |
+| Fullscreen | Reattaches the media panel inside fullscreen player containers. Safari's native video fullscreen UI is separate. |
+| Automatic browser downloads | Safari lacks the `downloads` API used by Chrome for pausing, transferring and cancelling downloads. The popup's pause checkbox is disabled. |
+
+Safari 18 and newer support `cookies.getAll`; older supported Safari versions omit HTTP-only
+cookies and only expose the default cookie store. Website permissions and Safari's cookie policies
+still apply. See [MDN's cookie compatibility data](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/cookies.json)
+and [Apple's extension compatibility guidance](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility).
+
+## Regression checks
+
+Use Node.js 24:
+
+```sh
+npm ci --prefix tests/safari --ignore-scripts
+npm test --prefix tests/safari
+cargo build
+cargo test
+```
+
+The JavaScript tests simulate page DOM and extension APIs. They cover message replies, source
+labels, stream filtering, settings refresh, player changes, exclusions, shadow roots, fullscreen,
+script cleanup, context-menu routing, cookies, authorization failures and batch limits. CI runs
+these alongside the existing Windows and Linux Rust checks. The DOM tests do not replace testing
+Safari's permissions, native messaging, application launch and actual downloads.
+
+Before distribution, test those flows in Safari on both Mac architectures, including a signed-in
+site, a selected-link batch, an embedded player, a single-page video site, and app start/stop.
+The current desktop release packaging does not include or sign this separate Safari app. A stable
+bundle identity, developer signing configuration and Safari distribution packaging remain release work.
+
+## Review results
+
+Reviewed all five Safari commits after `43965b7` against `browser-addon/`, excluding local backups
+and Xcode user state. The user requested behavior similar to the Chrome extension.
+
+- Standards: removed unused Chromium script copies from the Safari bundle, ignored local artifacts,
+  aligned visible product naming, and made Swift handler concurrency explicit with checked `Sendable`
+  conformance. The probe identifiers and separate packaging remain development scaffolding.
+- Chrome parity: fixed the popup's missing Promise response, expanded context menus and link batches,
+  added target cookie forwarding and visible submission errors, refreshed app preferences, corrected
+  wildcard exclusions and alternate-source labels, preserved unknown filenames, routed declared HLS/DASH
+  streams to the helper, fixed permanent error spinners, discovered shadow-root players, handled fullscreen
+  containers and cleaned up old listeners, timers and menus when players or scripts change.
+- Compatibility: lowered the containing app's accidental macOS 27.2 deployment floor to match the
+  extension's macOS 12.0 target. Compilation against the current SDK does not prove runtime compatibility
+  on every older OS version.

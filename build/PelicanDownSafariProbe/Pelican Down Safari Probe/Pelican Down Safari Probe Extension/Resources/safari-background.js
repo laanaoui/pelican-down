@@ -1,6 +1,5 @@
 const NATIVE_APP_ID = "com.example.pelicandown.safariprobe";
-const PAGE_MENU_ID = "pelican-down-page";
-const LINK_MENU_ID = "pelican-down-link";
+const MENU_ID = "pelican-down";
 
 async function sendNative(payload) {
   try {
@@ -18,25 +17,42 @@ async function withPelicanDown(payload) {
       error: (ready && ready.error) || "Pelican Down is not available or authorized."
     };
   }
+  if (payload.command === "add" && /^https?:/i.test(payload.url || "")) {
+    try {
+      const cookies = await browser.cookies.getAll({ url: payload.url });
+      payload = { ...payload, cookies: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join("; ") };
+    } catch {
+      // Public links still work when Safari cannot expose this site's cookies.
+    }
+  }
   return sendNative(payload);
 }
 
-browser.runtime.onInstalled.addListener(() => {
-  browser.contextMenus.removeAll().then(() => {
+async function applyMenuSettings(response) {
+  await browser.contextMenus.update(MENU_ID, {
+    visible: !response?.app || !!response.app.menu
+  }).catch(() => {});
+}
+
+async function updateMenu() {
+  await applyMenuSettings(await sendNative({ command: "ping" }));
+}
+
+browser.runtime.onInstalled.addListener(async () => {
+  try {
+    await browser.contextMenus.removeAll();
     browser.contextMenus.create({
-      id: PAGE_MENU_ID,
-      title: "Send Page to Pelican Down",
-      contexts: ["page"]
+      id: MENU_ID,
+      title: "Download with Pelican Down",
+      contexts: ["page", "frame", "link", "image", "video", "audio", "selection"],
+      documentUrlPatterns: ["http://*/*", "https://*/*"]
     });
-    browser.contextMenus.create({
-      id: LINK_MENU_ID,
-      title: "Download Link with Pelican Down",
-      contexts: ["link"]
-    });
-  }).catch(error => {
+    await updateMenu();
+  } catch (error) {
     console.error("Pelican Down Safari: failed to create context-menu items.", error);
-  });
+  }
 });
+browser.tabs.onActivated.addListener(updateMenu);
 
 browser.runtime.onMessage.addListener(message => {
   if (!message || typeof message.type !== "string") {
@@ -68,34 +84,44 @@ browser.runtime.onMessage.addListener(message => {
     return sendNative({ command: "wake" });
   }
   if (message.type === "pelican-down:settings") {
-    return sendNative({ command: "ping" });
+    return sendNative({ command: "ping" }).then(async response => {
+      await applyMenuSettings(response);
+      return response;
+    });
   }
   return undefined;
 });
 
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
-  const isLink = info.menuItemId === LINK_MENU_ID;
-  const url = isLink
-    ? info.linkUrl
-    : (info.pageUrl || (tab && tab.url) || "");
-  if (!url || !/^(https?|ftp):/i.test(url)) {
-    return;
-  }
+  if (info.menuItemId !== MENU_ID) return;
+  const referer = info.frameUrl || info.pageUrl || tab?.url || "";
+  const url = [info.srcUrl, info.linkUrl].find(value => /^(https?|ftp):/i.test(value || "")) || "";
 
   try {
+    const links = url ? [] : await browser.tabs.sendMessage(tab.id, {
+      type: "pelican-down:get-links",
+      selection: !!info.selectionText
+    }, { frameId: info.frameId || 0 });
+    if (!url && (!Array.isArray(links) || !links.length)) {
+      throw new Error("No links found. Select links or right-click a download link.");
+    }
     const response = await withPelicanDown({
       command: "add",
       url,
-      referer: info.pageUrl || (tab && tab.url) || "",
+      links: links.slice(0, 2000),
+      referer,
       ua: navigator.userAgent || ""
     });
     if (!response || !response.ok) {
-      console.error(
-        "Pelican Down Safari: context-menu submission failed.",
-        response && response.error ? response.error : response
-      );
+      throw new Error(response?.error || "Could not send this download to Pelican Down.");
     }
   } catch (error) {
-    console.error("Pelican Down Safari: native messaging failed.", error);
+    console.error("Pelican Down Safari: context-menu submission failed.", error);
+    if (tab?.id != null) {
+      await browser.tabs.sendMessage(tab.id, {
+        type: "pelican-down:notice",
+        text: String(error)
+      }, { frameId: info.frameId || 0 }).catch(() => {});
+    }
   }
 });

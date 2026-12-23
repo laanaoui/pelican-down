@@ -11,7 +11,7 @@ import Foundation
 import SafariServices
 import os.log
 
-final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
+final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling, Sendable {
 
     private let logger = Logger(subsystem: "com.example.pelicandown.safariprobe", category: "NativeHandler")
     private let session: URLSession = {

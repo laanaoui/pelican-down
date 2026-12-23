@@ -3,7 +3,7 @@
   if (previous && typeof previous.stop === "function") {
     previous.stop();
   }
-  document.querySelectorAll("pelican-down-media, pelican-down-bar").forEach(element => element.remove());
+  document.querySelectorAll("pelican-down-media, pelican-down-bar, pelican-down-notice").forEach(element => element.remove());
 
   const MIN_WIDTH = 180;
   const VIDEO_HEIGHT = 90;
@@ -17,6 +17,7 @@
   let host = null;
   let shadow = null;
   let player = null;
+  let playerKey = "";
   let ui = null;
   let trigger = null;
   let menu = null;
@@ -28,17 +29,29 @@
   let settings = null;
   let settingsAuthorized = false;
   let settingsChecked = false;
+  let settingsTimeout = 0;
+  let noticeHost = null;
+  let noticeTimeout = 0;
+  const life = new AbortController();
+  const signal = life.signal;
   const dismissed = new WeakMap();
   const prefetchedPages = new Set();
   const waitingPages = new Set();
+  let shadowRoots = [];
+  let shadowScanAt = 0;
 
   globalThis.pelicanDownSafariMedia = {
     stop() {
       stopped = true;
+      life.abort();
       clearInterval(intervalId);
       clearTimeout(scanTimeout);
+      clearTimeout(settingsTimeout);
+      clearTimeout(noticeTimeout);
+      noticeHost?.remove();
       observer.disconnect();
-      host?.remove();
+      browser.runtime.onMessage.removeListener(getMedia);
+      hideUi();
     }
   };
 
@@ -135,7 +148,7 @@
     const currentType = sources.find(source => source.url === element.currentSrc)?.type || "";
     const candidates = [
       { url: element.currentSrc, type: currentType },
-      { url: element.src, type: "" },
+      { url: element.src, type: sources.find(source => source.url === element.src)?.type || "" },
       ...sources
     ];
     const seen = new Set();
@@ -146,15 +159,17 @@
       try {
         const url = new URL(candidate.url, location.href);
         const extension = url.pathname.split(".").pop().toLowerCase();
+        const mime = candidate.type.split(";")[0].trim().toLowerCase();
         if (!["http:", "https:"].includes(url.protocol) ||
             ["m3u8", "mpd", "m4s", "ts"].includes(extension) ||
+            ["application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "application/dash+xml"].includes(mime) ||
             seen.has(url.href)) {
           return [];
         }
         seen.add(url.href);
         const audio = element.localName === "audio";
         const kind = mediaKind(url.href, candidate.type, audio);
-        return [{ url: url.href, kind, h: audio ? 0 : element.videoHeight || 0 }];
+        return [{ url: url.href, kind, h: !audio && url.href === element.currentSrc ? element.videoHeight || 0 : 0 }];
       } catch {
         return [];
       }
@@ -176,13 +191,61 @@
     return rect;
   }
 
-  browser.runtime.onMessage.addListener(message => {
+  function players() {
+    const now = Date.now();
+    if (now - shadowScanAt > 4000) {
+      shadowScanAt = now;
+      shadowRoots = [];
+      const walk = (root, depth) => {
+        if (depth >= 6) return;
+        for (const element of root.querySelectorAll("*")) {
+          if (element.shadowRoot && shadowRoots.length < 300) {
+            shadowRoots.push(element.shadowRoot);
+            walk(element.shadowRoot, depth + 1);
+          }
+        }
+      };
+      walk(document, 0);
+    }
+    return [document, ...shadowRoots].flatMap(root =>
+      [...root.querySelectorAll("video, audio[controls]")]);
+  }
+
+  function getMedia(message) {
+    if (message?.type === "pelican-down:notice") {
+      clearTimeout(noticeTimeout);
+      noticeHost?.remove();
+      noticeHost = document.createElement("pelican-down-notice");
+      noticeHost.style.cssText = "position: fixed !important; z-index: 2147483647 !important; right: 12px !important; top: 12px !important;";
+      const root = noticeHost.attachShadow({ mode: "closed" });
+      const text = el("p", "say error", String(message.text || "Could not send this download to Pelican Down."));
+      text.setAttribute("role", "alert");
+      const dark = settings?.dark ?? matchMedia("(prefers-color-scheme: dark)").matches;
+      const notice = el("div", dark ? "ui dark" : "ui light", el("div", "head", text,
+        makeButton("", "Close", () => noticeHost?.remove(), "Close")));
+      notice.style.cssText = "background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-width: min(360px, calc(100vw - 24px));";
+      root.append(style.cloneNode(true), notice);
+      (document.fullscreenElement || document.documentElement).append(noticeHost);
+      noticeTimeout = setTimeout(() => noticeHost?.remove(), 10000);
+      return Promise.resolve(true);
+    }
+    if (message?.type === "pelican-down:get-links") {
+      const selection = message.selection ? getSelection() : null;
+      const ranges = selection && !selection.isCollapsed
+        ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
+        : [];
+      const links = [...document.links]
+        .filter(link => !message.selection || ranges.some(range => range.intersectsNode(link)))
+        .map(link => link.href)
+        .filter(url => /^(https?|ftp):/i.test(url));
+      return Promise.resolve([...new Set(links)].slice(0, 2000));
+    }
     if (!message || message.type !== "pelican-down:get-media") {
       return undefined;
     }
 
     const items = new Map();
-    for (const element of document.querySelectorAll("video, audio[controls]")) {
+    for (const element of players()) {
       if (!visible(element)) {
         continue;
       }
@@ -197,11 +260,14 @@
         }
       }
     }
-    return [...items.values()].slice(0, 20);
-  });
+    return Promise.resolve([...items.values()].slice(0, 20));
+  }
+  browser.runtime.onMessage.addListener(getMedia);
 
   function skippedSite(hostname, rawList) {
     return (rawList || "").split(/\s+/).filter(Boolean).some(pattern => {
+      pattern = pattern.replace(/^https?:\/\//i, "").replace(/^\*\./, "").split("/")[0].toLowerCase();
+      if (!pattern) return false;
       if (pattern.includes("*")) {
         const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
         return new RegExp(`^${escaped}$`, "i").test(hostname);
@@ -221,7 +287,11 @@
     host.style.setProperty("margin", "0", "important");
     shadow = host.attachShadow({ mode: "closed" });
     shadow.append(style);
-    document.documentElement.append(host);
+    const fullscreen = document.fullscreenElement;
+    const parent = fullscreen && !["video", "audio"].includes(fullscreen.localName)
+      ? fullscreen
+      : document.documentElement;
+    parent.append(host);
   }
 
   function setPosition(rect) {
@@ -351,6 +421,14 @@
     trigger?.setAttribute("aria-expanded", "false");
   }
 
+  function hideUi() {
+    closeMenu();
+    host?.remove();
+    host = shadow = ui = trigger = null;
+    player = null;
+    playerKey = "";
+  }
+
   function cleanName(value) {
     return (value || "video").replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, "")
       .replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "video";
@@ -365,7 +443,8 @@
     }
 
     const request = () => {
-      if (page !== location.href || stopped || sourceChoices(element).length) {
+      if (page !== location.href || stopped || !settingsAuthorized || !settings?.prefetch ||
+          !element.isConnected || sourceChoices(element).length) {
         waitingPages.delete(page);
         return;
       }
@@ -392,7 +471,7 @@
         request();
       }
     };
-    element.addEventListener("timeupdate", onTime);
+    element.addEventListener("timeupdate", onTime, { signal });
     onTime();
   }
 
@@ -421,7 +500,8 @@
   }
 
   async function sendDownload(choice, title, panel) {
-    const filename = choice.url.includes("#pelican-down=")
+    const knownType = MEDIA_EXTENSIONS.has(choice.kind.toLowerCase()) || choice.kind === "TTML";
+    const filename = choice.url.includes("#pelican-down=") || !knownType
       ? ""
       : `${title}${choice.h ? ` ${choice.h}p` : ""}.${choice.kind.toLowerCase()}`;
     try {
@@ -547,7 +627,7 @@
         choices = await extractedChoices(element, panel, id);
       } catch (error) {
         if (id === requestId) {
-          showMessage(panel, String(error), true);
+          showMessage(panel, String(error), false, true);
         }
         return;
       }
@@ -569,18 +649,16 @@
 
   function dismissPlayer(element) {
     dismissed.set(element, `${location.href}|${element.currentSrc || element.src || ""}`);
-    requestId += 1;
-    host?.remove();
-    host = shadow = ui = trigger = menu = null;
-    player = null;
-    open = false;
+    hideUi();
   }
 
   function render(element, rect) {
     ensureUi();
-    if (player !== element) {
+    const key = `${location.href}|${element.currentSrc || element.src || ""}`;
+    if (player !== element || playerKey !== key) {
+      closeMenu();
       player = element;
-      requestId += 1;
+      playerKey = key;
     } else {
       setPosition(rect);
       prefetch(element);
@@ -625,9 +703,7 @@
       return;
     }
     if (host && !host.isConnected) {
-      host = shadow = ui = trigger = menu = null;
-      player = null;
-      open = false;
+      hideUi();
     }
     if (!settingsChecked) {
       return;
@@ -637,15 +713,12 @@
       skippedSite(location.hostname, settings.skip) ||
       skippedSite(location.hostname, settings.panel_skip)
     )) {
-      host?.remove();
-      host = null;
-      shadow = null;
-      player = null;
+      hideUi();
       return;
     }
     let selected = null;
     let area = 0;
-    for (const element of document.querySelectorAll("video, audio[controls]")) {
+    for (const element of players()) {
       const rect = visible(element);
       if (!rect || (!element.controls && !element.currentSrc && !element.src)) {
         continue;
@@ -657,24 +730,21 @@
       }
     }
     if (!selected) {
-      host?.remove();
-      host = null;
-      shadow = null;
-      player = null;
+      hideUi();
       return;
     }
     const key = `${location.href}|${selected.element.currentSrc || selected.element.src || ""}`;
     if (dismissed.get(selected.element) === key) {
-      host?.remove();
-      host = shadow = ui = trigger = menu = null;
-      player = null;
-      open = false;
+      hideUi();
       return;
     }
     render(selected.element, selected.rect);
   }
 
   function scheduleScan() {
+    if (stopped) {
+      return;
+    }
     clearTimeout(scanTimeout);
     scanTimeout = setTimeout(scan, 250);
   }
@@ -685,25 +755,45 @@
     subtree: true
   });
   for (const event of ["loadedmetadata", "play", "playing", "emptied", "resize"]) {
-    document.addEventListener(event, scheduleScan, true);
+    document.addEventListener(event, scheduleScan, { capture: true, signal });
   }
-  addEventListener("scroll", scheduleScan, { passive: true, capture: true });
-  addEventListener("resize", scheduleScan, { passive: true });
+  addEventListener("scroll", scheduleScan, { passive: true, capture: true, signal });
+  addEventListener("resize", scheduleScan, { passive: true, signal });
+  document.addEventListener("fullscreenchange", () => {
+    hideUi();
+    scheduleScan();
+  }, { signal });
   addEventListener("pointerdown", event => {
     if (open && host && !event.composedPath().includes(host)) {
       closeMenu();
     }
-  }, { capture: true });
+  }, { capture: true, signal });
   intervalId = setInterval(scan, 1200);
-  browser.runtime.sendMessage({ type: "pelican-down:settings" }).then(response => {
-    settings = response && response.app ? response.app : null;
-    settingsAuthorized = !!(response && response.ok && response.authorized);
-    settingsChecked = true;
-    scheduleScan();
-  }).catch(error => {
-    console.error("Pelican Down Safari: could not read panel settings.", error);
-    settingsChecked = true;
-    scheduleScan();
-  });
+  async function refreshSettings() {
+    try {
+      const response = await browser.runtime.sendMessage({ type: "pelican-down:settings" });
+      if (stopped) return;
+      settingsAuthorized = !!(response && response.ok && response.authorized);
+      // Keep the last settings when the app is closed, including disabled panels.
+      if (response?.app) {
+        settings = response.app;
+        const dark = typeof settings.dark === "boolean"
+          ? settings.dark
+          : matchMedia("(prefers-color-scheme: dark)").matches;
+        ui?.classList.toggle("dark", dark);
+        ui?.classList.toggle("light", !dark);
+      }
+    } catch (error) {
+      settingsAuthorized = false;
+      console.error("Pelican Down Safari: could not read panel settings.", error);
+    } finally {
+      if (!stopped) {
+        settingsChecked = true;
+        scheduleScan();
+        settingsTimeout = setTimeout(refreshSettings, 15000);
+      }
+    }
+  }
+  refreshSettings();
   scheduleScan();
 })();

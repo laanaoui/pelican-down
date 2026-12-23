@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const script = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-background.js", import.meta.url), "utf8");
+const mediaScript = readFileSync(new URL("../../build/PelicanDownSafariProbe/Pelican Down Safari Probe/Pelican Down Safari Probe Extension/Resources/safari-media.js", import.meta.url), "utf8");
 
 function background() {
   const callbacks = {};
@@ -12,10 +13,12 @@ function background() {
   const menus = [];
   const updates = [];
   const cookieQueries = [];
+  const injections = [];
   let ready = { ok: true, authorized: true, app: { menu: true } };
   let links = ["https://example.com/one", "https://example.com/two"];
   const event = name => ({ addListener(fn) { callbacks[name] = fn; } });
   const browser = {
+    scripting: { async executeScript(options) { injections.push(options); } },
     cookies: {
       async getAll(query) {
         cookieQueries.push(query);
@@ -24,7 +27,9 @@ function background() {
     },
     runtime: {
       onInstalled: event("installed"),
+      onStartup: event("startup"),
       onMessage: event("message"),
+      async sendMessage() {},
       async sendNativeMessage(id, message) {
         native.push(message);
         return ["wake", "ping"].includes(message.command) ? ready : { ok: true };
@@ -38,15 +43,20 @@ function background() {
     },
     tabs: {
       onActivated: event("activated"),
+      onUpdated: event("updated"),
+      onRemoved: event("removed"),
+      async query() { return [{ id: 7 }, { id: 8, discarded: true }]; },
       async sendMessage(id, message, options) {
         tabMessages.push({ id, message, options });
         return links;
       }
     }
   };
-  vm.runInNewContext(script, { browser, navigator: { userAgent: "Safari test" }, console: { error() {} } });
+  const context = vm.createContext({ browser, URL, navigator: { userAgent: "Safari test" }, console: { error() {} } });
+  context.importScripts = () => vm.runInContext(mediaScript, context);
+  vm.runInContext(script, context);
   const click = info => callbacks.click({ menuItemId: "pelican-down", pageUrl: "https://example.com/page", ...info }, { id: 7 });
-  return { callbacks, native, tabMessages, menus, updates, cookieQueries, click,
+  return { callbacks, native, tabMessages, menus, updates, cookieQueries, injections, click,
     setReady(value) { ready = value; }, setLinks(value) { links = value; } };
 }
 
@@ -56,6 +66,9 @@ test("one Chrome-style menu covers pages, frames, links, media and selections", 
   assert.equal(b.menus.length, 1);
   assert.equal(b.menus[0].title, "Download with Pelican Down");
   assert.deepEqual(Array.from(b.menus[0].contexts), ["page", "frame", "link", "image", "video", "audio", "selection"]);
+  assert.equal(b.injections.length, 1);
+  assert.equal(b.injections[0].target.tabId, 7);
+  assert.equal(b.injections[0].target.allFrames, true);
 });
 
 test("image downloads prefer the source over a wrapping hyperlink and retain frame referer", async () => {

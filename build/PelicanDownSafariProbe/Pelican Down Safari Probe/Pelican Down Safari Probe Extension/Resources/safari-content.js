@@ -39,6 +39,8 @@
   const waitingPages = new Set();
   let shadowRoots = [];
   let shadowScanAt = 0;
+  let publishedMedia = "";
+  let focusChoices = false;
 
   globalThis.pelicanDownSafariMedia = {
     stop() {
@@ -212,6 +214,10 @@
   }
 
   function getMedia(message) {
+    if (message?.type === "pelican-down:media-changed") {
+      if (open && player) openChoices(player, !!menu?.contains(shadow?.activeElement));
+      return undefined;
+    }
     if (message?.type === "pelican-down:notice") {
       clearTimeout(noticeTimeout);
       noticeHost?.remove();
@@ -244,6 +250,11 @@
       return undefined;
     }
 
+    return Promise.resolve(collectMedia());
+  }
+  browser.runtime.onMessage.addListener(getMedia);
+
+  function collectMedia() {
     const items = new Map();
     for (const element of players()) {
       if (!visible(element)) {
@@ -260,9 +271,18 @@
         }
       }
     }
-    return Promise.resolve([...items.values()].slice(0, 20));
+    return [...items.values()].slice(0, 20);
   }
-  browser.runtime.onMessage.addListener(getMedia);
+
+  function publishMedia() {
+    const items = collectMedia();
+    const snapshot = JSON.stringify([location.href, items]);
+    if (snapshot === publishedMedia) return;
+    publishedMedia = snapshot;
+    browser.runtime.sendMessage({ type: "pelican-down:publish-media", items }).catch(() => {
+      if (!stopped && publishedMedia === snapshot) publishedMedia = "";
+    });
+  }
 
   function skippedSite(hostname, rawList) {
     return (rawList || "").split(/\s+/).filter(Boolean).some(pattern => {
@@ -508,7 +528,7 @@
       const response = await browser.runtime.sendMessage({
         type: "pelican-down:add",
         url: choice.url,
-        referer: location.href,
+        referer: choice.referer || location.href,
         filename,
         ua: navigator.userAgent || ""
       });
@@ -614,25 +634,43 @@
       panel.append(el("div", "foot", all));
     }
     fitMenu();
+    if (focusChoices) {
+      list.querySelector("button")?.focus();
+      focusChoices = false;
+    }
   }
 
-  async function openChoices(element) {
+  async function openChoices(element, byKeyboard = false) {
     const id = ++requestId;
+    const page = location.href;
+    focusChoices = byKeyboard;
     const isAudio = element.localName === "audio";
     const title = cleanName(document.title);
     const panel = showPanel(title);
-    let choices = normalizeChoices(sourceChoices(element));
-    if (!choices.length) {
+    let detected = [];
+    try {
+      const result = await browser.runtime.sendMessage({ type: "pelican-down:media" });
+      detected = Array.isArray(result) ? result : [];
+    } catch { /* Direct sources and the video helper remain available. */ }
+    if (stopped || id !== requestId || page !== location.href) return;
+    const choicesByURL = new Map(detected.map(choice => [choice.url, choice]));
+    for (const choice of sourceChoices(element)) {
+      const known = choicesByURL.get(choice.url);
+      choicesByURL.set(choice.url, { ...known, ...choice, h: choice.h || known?.h || 0, size: known?.size || 0 });
+    }
+    let choices = normalizeChoices([...choicesByURL.values()]);
+    if (!choices.length || choices.every(choice => choice.only)) {
       try {
-        choices = await extractedChoices(element, panel, id);
+        const extracted = await extractedChoices(element, panel, id);
+        if (extracted.length) choices = extracted;
       } catch (error) {
-        if (id === requestId) {
+        if (!choices.length && id === requestId) {
           showMessage(panel, String(error), false, true);
         }
-        return;
+        if (!choices.length) return;
       }
     }
-    if (id !== requestId || !choices.length) {
+    if (id !== requestId || page !== location.href || !choices.length) {
       if (id === requestId) {
         showMessage(panel, "No downloadable media formats were found.", false, true);
       }
@@ -667,11 +705,11 @@
     const isAudio = element.localName === "audio";
     const title = isAudio ? "Download this sound" : "Download this video";
     const bar = el("div", "bar");
-    trigger = makeButton("go", "", () => {
+    trigger = makeButton("go", "", event => {
       if (open) {
         closeMenu();
       } else {
-        openChoices(element);
+        openChoices(element, event.detail === 0);
       }
     }, el("span", "tile", appLogo()), el("span", "", title));
     trigger.setAttribute("aria-label", title);
@@ -687,10 +725,21 @@
       : matchMedia("(prefers-color-scheme: dark)").matches;
     ui = el("div", dark ? "ui dark" : "ui light", bar);
     ui.addEventListener("keydown", event => {
+      if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Escape", "Tab"].includes(event.key)) return;
+      event.stopPropagation();
       if (event.key === "Escape" && open) {
         event.preventDefault();
         closeMenu();
         trigger?.focus();
+      } else if (open && menu && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const buttons = [...menu.querySelectorAll("button")];
+        const current = buttons.indexOf(shadow.activeElement);
+        if (!buttons.length) { focusChoices = true; return; }
+        const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+          : event.key === "ArrowDown" ? (current + 1) % buttons.length
+          : (current <= 0 ? buttons.length : current) - 1;
+        buttons[index].focus();
       }
     });
     shadow.replaceChildren(style, ui);
@@ -702,6 +751,7 @@
     if (stopped) {
       return;
     }
+    publishMedia();
     if (host && !host.isConnected) {
       hideUi();
     }

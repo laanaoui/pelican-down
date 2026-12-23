@@ -2,13 +2,16 @@
   "manifest_version": 3,
   "name": "Pelican Down",
   "short_name": "Pelican Down",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Send pages, links, and detected media to Pelican Down.",
   "permissions": [
     "activeTab",
     "nativeMessaging",
     "contextMenus",
-    "cookies"
+    "cookies",
+    "storage",
+    "webRequest",
+    "scripting"
   ],
   "host_permissions": [
     "http://*/*",

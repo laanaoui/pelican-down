@@ -37,6 +37,10 @@ and saved authorization. The extension version is independent of the desktop rel
 | Feature | Safari behavior |
 | --- | --- |
 | Popup and media panel | Uses the existing Chrome layout, labels, icons and download choices. |
+| Network media detection | Observes media responses on Safari 18+, including files used by blob-backed players. Filters small assets and stream fragments. Full response-header options require Safari 18.4+. |
+| HLS quality variants | Expands observed master playlists into quality choices, with file sizes where known and warnings for video-only variants. Falls back to the original playlist if it cannot expand it. |
+| Embedded media and live updates | Aggregates DOM and network media across frames. Updates the open popup and media menu as formats arrive, retaining each frame's referring page. |
+| Browser session cache | Remembers detected media across background-worker restarts using session storage. Earlier Safari versions fall back to memory. Clears stale data on navigation and tab close. |
 | Right-click menu | One **Download with Pelican Down** entry for pages, frames, links, images, video, audio and selected links. A page gathers its links, matching Chrome. |
 | Individual downloads | Sends the target URL, referring page, user agent and cookies exposed by Safari for the target URL. The desktop app asks for confirmation. |
 | Page and selection links | Deduplicates and caps requests at 2,000 links. Cookies from different sites are not combined into a batch. |
@@ -44,12 +48,19 @@ and saved authorization. The extension version is independent of the desktop rel
 | Video helper | Wakes the app on demand and polls its existing helper for formats and subtitles. |
 | Web components | Finds players inside open shadow roots, with bounded discovery every four seconds. |
 | Fullscreen | Reattaches the media panel inside fullscreen player containers. Safari's native video fullscreen UI is separate. |
+| Keyboard | Supports arrows, Home, End and Escape in the format menu, and focuses choices when opened from the keyboard. |
+| Existing tabs | Reinjects the content script into permitted open tabs on installation, update and browser startup. |
 | Automatic browser downloads | Safari lacks the `downloads` API used by Chrome for pausing, transferring and cancelling downloads. The popup's pause checkbox is disabled. |
 
 Safari 18 and newer support `cookies.getAll`; older supported Safari versions omit HTTP-only
 cookies and only expose the default cookie store. Website permissions and Safari's cookie policies
 still apply. See [MDN's cookie compatibility data](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/cookies.json)
 and [Apple's extension compatibility guidance](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility).
+
+The network observer uses Safari's nonblocking `webRequest` API; it does not intercept downloads.
+Manifest v3 network observation needs Safari 18 or newer, and response-header options are fully
+supported from 18.4. Earlier versions retain DOM media detection and the video helper. See
+[MDN's webRequest compatibility data](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/webRequest.json).
 
 ## Regression checks
 
@@ -64,8 +75,10 @@ cargo test
 
 The JavaScript tests simulate page DOM and extension APIs. They cover message replies, source
 labels, stream filtering, settings refresh, player changes, exclusions, shadow roots, fullscreen,
-script cleanup, context-menu routing, cookies, authorization failures and batch limits. CI runs
-these alongside the existing Windows and Linux Rust checks. The DOM tests do not replace testing
+script cleanup, context-menu routing, cookies, authorization failures and batch limits.
+They also check network media classification, HLS expansion, frame aggregation, live popup updates,
+keyboard navigation, session caching and cancellation of playlist results after navigation.
+CI runs these alongside the existing Windows and Linux Rust checks. The DOM tests do not replace testing
 Safari's permissions, native messaging, application launch and actual downloads.
 
 Before distribution, test those flows in Safari on both Mac architectures, including a signed-in

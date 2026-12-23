@@ -66,6 +66,7 @@
             { "path": "Resources/popup.js", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/icon1024.png", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/safari-background.js", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
+            { "path": "Resources/safari-media.js", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/popup.html", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/icon48.png", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },
             { "path": "Resources/icon128.png", "target-membership": [ "Pelican Down Safari Probe Extension/resources" ] },

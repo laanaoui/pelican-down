@@ -18,6 +18,7 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
   let nextTimer = 0;
   let response = connected(app);
   let videoResponse = { ok: false, error: "Video helper unavailable" };
+  let detectedMedia = [];
   w.setTimeout = (fn, delay) => { timers.set(++nextTimer, { fn, delay }); return nextTimer; };
   w.clearTimeout = id => timers.delete(id);
   w.setInterval = w.setTimeout;
@@ -42,6 +43,7 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
       if (message.type === "pelican-down:settings") return response;
       if (message.type === "pelican-down:wake") return connected({});
       if (message.type === "pelican-down:video") return videoResponse;
+      if (message.type === "pelican-down:media") return detectedMedia;
       return { ok: true };
     }
   } };
@@ -74,6 +76,7 @@ async function page(t, html = '<video controls src="/movie.mp4"></video>', app =
   t.after(() => { w.pelicanDownSafariMedia.stop(); w.close(); });
   return { w, timers, listeners, roots, messages, media, run, host, root, send, click, inject,
     setResponse(value) { response = value; },
+    setDetectedMedia(value) { detectedMedia = value; },
     setVideoResponse(value) { videoResponse = value; } };
 }
 
@@ -201,4 +204,39 @@ test("settings replies arriving after stop do not restart polling", async t => {
   await refreshing;
   assert.equal(p.timers.size, 0);
   assert.equal(p.host(), null);
+});
+
+test("blob players offer network-detected quality choices without requiring the helper", async t => {
+  const p = await page(t, '<video controls src="blob:https://example.com/test"></video>');
+  p.setDetectedMedia([{ url: "https://cdn.example.com/1080.m3u8", kind: "TS", h: 1080 }]);
+  await p.click(p.root().querySelector(".go"));
+  assert.match(p.root().querySelector(".list").textContent, /1080p/);
+  assert.equal(p.messages.some(message => message.type === "pelican-down:video"), false);
+});
+
+test("media menu supports arrow keys, Home, End and Escape", async t => {
+  const p = await page(t, '<video controls><source src="/one.mp4"><source src="/two.mp4"></video>');
+  await p.click(p.root().querySelector(".go"));
+  const root = p.root();
+  const buttons = [...root.querySelectorAll(".menu button")];
+  const key = value => (root.activeElement || root.querySelector(".go")).dispatchEvent(
+    new p.w.KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true }));
+  key("ArrowDown");
+  assert.equal(root.activeElement, buttons[0]);
+  key("End");
+  assert.equal(root.activeElement, buttons.at(-1));
+  key("Home");
+  assert.equal(root.activeElement, buttons[0]);
+  key("ArrowUp");
+  assert.equal(root.activeElement, buttons.at(-1));
+  key("Escape");
+  assert.equal(root.querySelector(".menu"), null);
+  assert.equal(root.activeElement, root.querySelector(".go"));
+});
+
+test("publishes frame media even when the app has disabled the media panel", async t => {
+  const p = await page(t, undefined, { panels: false });
+  assert.equal(p.host(), null);
+  const publication = p.messages.find(message => message.type === "pelican-down:publish-media");
+  assert.equal(publication.items[0].url, "https://example.com/movie.mp4");
 });

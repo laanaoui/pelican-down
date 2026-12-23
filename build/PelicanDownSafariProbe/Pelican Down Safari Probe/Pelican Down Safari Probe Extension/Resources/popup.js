@@ -10,6 +10,8 @@ const saveTokenButton = document.getElementById("save-token-btn");
 const downloadIcon = document.getElementById("get");
 
 let activeTab = null;
+let mediaRequest = 0;
+const emptyMedia = mediaBox.firstElementChild.cloneNode(true);
 
 function theme(dark) {
   const useDark = typeof dark === "boolean"
@@ -124,6 +126,7 @@ function mediaButton(item) {
 }
 
 async function loadMedia() {
+  const request = ++mediaRequest;
   try {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     activeTab = tab || null;
@@ -131,12 +134,22 @@ async function loadMedia() {
       return;
     }
 
-    const items = await browser.tabs.sendMessage(activeTab.id, {
-      type: "pelican-down:get-media"
-    });
-    if (Array.isArray(items) && items.length) {
-      mediaBox.replaceChildren(...items.slice(0, 20).map(mediaButton));
+    const results = await Promise.allSettled([
+      browser.runtime.sendMessage({ type: "pelican-down:media", tab: activeTab.id }),
+      browser.tabs.sendMessage(activeTab.id, { type: "pelican-down:get-media" }, { frameId: 0 })
+    ]);
+    if (request !== mediaRequest) return;
+    const items = new Map();
+    for (const result of results) {
+      if (result.status !== "fulfilled" || !Array.isArray(result.value)) continue;
+      for (const item of result.value) {
+        const known = items.get(item.url);
+        items.set(item.url, { ...known, ...item, h: item.h || known?.h || 0, size: item.size || known?.size || 0 });
+      }
     }
+    mediaBox.replaceChildren(...(items.size
+      ? [...items.values()].slice(0, 20).map(mediaButton)
+      : [emptyMedia.cloneNode(true)]));
   } catch (error) {
     console.error("Pelican Down Safari popup: could not read media from this page.", error);
   }
@@ -148,7 +161,7 @@ async function submitMedia(item, button) {
     const response = await browser.runtime.sendMessage({
       type: "pelican-down:add",
       url: item.url,
-      referer: (activeTab && activeTab.url) || "",
+      referer: item.referer || activeTab?.url || "",
       filename: "",
       ua: navigator.userAgent || ""
     });
@@ -180,6 +193,11 @@ startButton.addEventListener("click", async () => {
   } finally {
     startButton.disabled = false;
   }
+});
+
+browser.runtime.onMessage.addListener(message => {
+  if (message?.type === "pelican-down:media-changed" && message.tab === activeTab?.id) loadMedia();
+  return undefined;
 });
 
 saveTokenButton.addEventListener("click", async () => {

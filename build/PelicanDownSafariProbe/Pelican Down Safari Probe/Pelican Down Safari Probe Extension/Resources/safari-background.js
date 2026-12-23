@@ -1,5 +1,8 @@
+importScripts("safari-media.js");
+
 const NATIVE_APP_ID = "com.example.pelicandown.safariprobe";
 const MENU_ID = "pelican-down";
+let waking = null;
 
 async function sendNative(payload) {
   try {
@@ -9,8 +12,13 @@ async function sendNative(payload) {
   }
 }
 
+function wake() {
+  if (!waking) waking = sendNative({ command: "wake" }).finally(() => { waking = null; });
+  return waking;
+}
+
 async function withPelicanDown(payload) {
-  const ready = await sendNative({ command: "wake" });
+  const ready = await wake();
   if (!ready || !ready.ok || !ready.authorized) {
     return {
       ok: false,
@@ -38,6 +46,12 @@ async function updateMenu() {
   await applyMenuSettings(await sendNative({ command: "ping" }));
 }
 
+async function injectOpenTabs() {
+  const tabs = await browser.tabs.query({ url: ["http://*/*", "https://*/*"] });
+  await Promise.allSettled(tabs.filter(tab => !tab.discarded).map(tab =>
+    browser.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["safari-content.js"] })));
+}
+
 browser.runtime.onInstalled.addListener(async () => {
   try {
     await browser.contextMenus.removeAll();
@@ -48,15 +62,23 @@ browser.runtime.onInstalled.addListener(async () => {
       documentUrlPatterns: ["http://*/*", "https://*/*"]
     });
     await updateMenu();
+    await injectOpenTabs();
   } catch (error) {
     console.error("Pelican Down Safari: failed to create context-menu items.", error);
   }
 });
 browser.tabs.onActivated.addListener(updateMenu);
+browser.runtime.onStartup.addListener(() => { injectOpenTabs().catch(() => {}); });
 
-browser.runtime.onMessage.addListener(message => {
+browser.runtime.onMessage.addListener((message, sender) => {
   if (!message || typeof message.type !== "string") {
     return undefined;
+  }
+  if (message.type === "pelican-down:publish-media") {
+    return safariMedia.publish(message, sender).then(() => true);
+  }
+  if (message.type === "pelican-down:media") {
+    return safariMedia.list(sender?.tab?.id ?? message.tab);
   }
 
   if (message.type === "pelican-down:video") {
@@ -81,7 +103,7 @@ browser.runtime.onMessage.addListener(message => {
     });
   }
   if (message.type === "pelican-down:wake") {
-    return sendNative({ command: "wake" });
+    return wake();
   }
   if (message.type === "pelican-down:settings") {
     return sendNative({ command: "ping" }).then(async response => {
@@ -91,7 +113,6 @@ browser.runtime.onMessage.addListener(message => {
   }
   return undefined;
 });
-
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== MENU_ID) return;
   const referer = info.frameUrl || info.pageUrl || tab?.url || "";

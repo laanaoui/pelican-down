@@ -28,8 +28,8 @@ pub fn addon_version() -> String {
     m["version"].as_str().unwrap_or("").to_string()
 }
 
-/// Browser and add-on version seen last.
-pub static SEEN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+/// Browser, add-on version, and authorization state seen last.
+pub static SEEN: std::sync::Mutex<Option<(String, String, bool)>> = std::sync::Mutex::new(None);
 
 /// Another download manager's add-on that is switched on in the same browser.
 pub static RIVAL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -224,13 +224,15 @@ fn handle(e: &Arc<Engine>, mut s: TcpStream) -> std::io::Result<()> {
         let o = e.opts();
         let ua = get("user-agent");
         let me = if is_safari { "Safari" } else if ua.contains("Edg/") { "Microsoft Edge" } else if ua.contains("OPR/") { "Opera" } else if ua.contains("Chrome/") { "Google Chrome" } else { "Other Chromium browsers" };
-        let on = o.browser_capture && o.browsers.iter().find(|b| b.0 == me).map(|b| b.1).unwrap_or(true);
+        let on = browser_capture_enabled(&o, me);
         let v = get("x-pelican-down-addon");
         let old = v.is_empty() && ua.contains("Chrome/") && (ext || get("sec-fetch-site") == "none");
-        if !is_safari && (!v.is_empty() || old) && v.len() < 20 {
+        if is_safari {
+            *SEEN.lock().unwrap() = Some((me.to_string(), String::new(), addon));
+        } else if (!v.is_empty() || old) && v.len() < 20 {
             let v = if old { "1.0".to_string() } else { v };
             *RIVAL.lock().unwrap() = percent_encoding::percent_decode_str(&get("x-pelican-down-rival")).decode_utf8_lossy().chars().take(80).collect();
-            *SEEN.lock().unwrap() = Some((me.to_string(), v.clone()));
+            *SEEN.lock().unwrap() = Some((me.to_string(), v.clone(), addon));
             // add-ons never reload themselves: a browser may leave them switched off
             let stale = v != addon_version();
             static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -285,6 +287,10 @@ fn has_valid_token(origin: &str, presented: &str, expected: &str) -> bool {
 
 fn is_authorized_addon(ext_origin: bool, token_ok: bool, is_safari: bool) -> bool {
     ext_origin || (token_ok && is_safari)
+}
+
+fn browser_capture_enabled(options: &Options, browser: &str) -> bool {
+    options.browser_capture && options.browsers.iter().find(|b| b.0 == browser).map(|b| b.1).unwrap_or(true)
 }
 
 fn reply(s: &mut TcpStream, code: u16, body: &str) -> std::io::Result<()> {
@@ -342,5 +348,19 @@ mod tests {
         assert!(!is_authorized_addon(false, true, false));
         assert!(!is_authorized_addon(false, false, true));
         assert!(!is_authorized_addon(false, false, false));
+    }
+
+    #[test]
+    fn browser_capture_respects_safari_setting() {
+        let mut options = Options::default();
+        if let Some((_, enabled)) = options.browsers.iter_mut().find(|(browser, _)| browser == "Safari") {
+            *enabled = false;
+        } else {
+            options.browsers.push(("Safari".into(), false));
+        }
+        assert!(!browser_capture_enabled(&options, "Safari"));
+        assert!(browser_capture_enabled(&options, "Google Chrome"));
+        options.browser_capture = false;
+        assert!(!browser_capture_enabled(&options, "Safari"));
     }
 }

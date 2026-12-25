@@ -7,6 +7,10 @@ artifacts and are ignored.
 
 ## Build and try it
 
+In Pelican Down, open **Settings > General > Browser extensions** for the Safari setup steps and
+the Safari connection/capture status. Safari can also be disabled independently in the browser
+capture settings. The Safari containing app is not included in the desktop release installers.
+
 1. Build and open the desktop app from this branch (`cargo build`). The published desktop app
    may predate the Safari authorization changes in `src/server.rs`.
 2. Open `Pelican Down Safari Probe.xcodeproj` in Xcode. Select your development team for both

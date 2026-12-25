@@ -1,4 +1,4 @@
-const NATIVE_APP_ID = "com.example.pelicandown.safariprobe";
+const NATIVE_APP_ID = "io.github.myominnoo.pelican-down.safari";
 
 const statusEl = document.getElementById("s");
 const startButton = document.getElementById("w");

@@ -1,6 +1,6 @@
 importScripts("safari-capture.js", "safari-media.js");
 
-const NATIVE_APP_ID = "com.example.pelicandown.safariprobe";
+const NATIVE_APP_ID = "io.github.myominnoo.pelican-down.safari";
 const MENU_ID = "pelican-down";
 let waking = null;
 

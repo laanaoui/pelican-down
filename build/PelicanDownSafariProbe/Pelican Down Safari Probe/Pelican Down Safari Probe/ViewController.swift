@@ -9,7 +9,7 @@ import Cocoa
 import SafariServices
 import WebKit
 
-let extensionBundleIdentifier = "com.example.pelicandown.safariprobe.Extension"
+let extensionBundleIdentifier = "io.github.myominnoo.pelican-down.safari.extension"
 
 class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
 

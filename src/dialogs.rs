@@ -753,7 +753,7 @@ impl App {
         #[cfg(target_os = "macos")]
         card(ui, |ui| {
             look::caption(ui, "Safari");
-            ui.label("Safari uses a separate macOS app, which is not included in Pelican Down installers yet. Build and run its Xcode project, then enable Pelican Down in Safari > Settings > Extensions and grant website access.");
+            ui.label("The macOS disk image includes a separate Safari app. Install both apps, open Pelican Down for Safari once, then enable the extension in Safari > Settings > Extensions and grant website access.");
             ui.horizontal(|ui| {
                 if button(ui, "Open Safari") {
                     platform::open_safari();

@@ -13,7 +13,7 @@ import os.log
 
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling, Sendable {
 
-    private let logger = Logger(subsystem: "com.example.pelicandown.safariprobe", category: "NativeHandler")
+    private let logger = Logger(subsystem: "io.github.myominnoo.pelican-down.safari", category: "NativeHandler")
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 4.0

@@ -142,8 +142,8 @@ Pelican Down anyway (both can be changed in Settings).
 
 A separate Safari extension for macOS is available from this source checkout. It offers the same
 media panel and **Download with Pelican Down** right-click menu, with a native bridge to the app.
-It is not included in Pelican Down installers yet; open **Settings > General > Browser extensions**
-for its setup steps. See [Safari setup, tests and remaining differences](docs/safari-extension.md).
+The macOS disk image includes its containing app; install both apps and open **Settings > General >
+Browser extensions** for setup steps. See [Safari setup, tests and remaining differences](docs/safari-extension.md).
 The [Safari limitations and workarounds](docs/safari-limitations.md) explain optional file-link capture.
 
 ## Videos

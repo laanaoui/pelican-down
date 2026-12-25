@@ -9,19 +9,17 @@ artifacts and are ignored.
 
 In Pelican Down, open **Settings > General > Browser extensions** for the Safari setup steps and
 the Safari connection/capture status. Safari can also be disabled independently in the browser
-capture settings. The Safari containing app is not included in the desktop release installers.
+capture settings. The macOS disk image contains both **Pelican Down.app** and **Pelican Down for
+Safari.app**; install both in Applications and open the Safari app once to register its extension.
 
-1. Build and open the desktop app from this branch (`cargo build`). The published desktop app
-   may predate the Safari authorization changes in `src/server.rs`.
-2. Open `Pelican Down Safari Probe.xcodeproj` in Xcode. Select your development team for both
-   targets, then run the containing app. The existing project uses Xcode 27's project format;
-   the app and extension deployment targets are macOS 12.0. Manifest v3 requires Safari 15.4 or newer.
-3. In Safari Settings > Extensions, enable **Pelican Down** and grant website access. For local
+1. Install both apps from the macOS disk image. For development, build the desktop app (`cargo build`)
+   and run the Safari Xcode project instead.
+2. In Safari Settings > Extensions, enable **Pelican Down** and grant website access. For local
    development, follow Apple's [unsigned extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension#Configure-Safari-in-macOS-to-run-unsigned-extensions).
-4. Open the extension popup. If it asks for authorization, copy the contents of
+3. Open the extension popup. If it asks for authorization, copy the contents of
    `~/Library/Application Support/Pelican Down/token` into the password field and save it.
    Do not include that token in source control, screenshots or bug reports.
-5. Reload pages that were open before installing or updating the extension.
+4. Reload pages that were open before installing or updating the extension.
 
 For an unsigned compile check for both Mac architectures:
 
@@ -32,9 +30,12 @@ xcodebuild -project 'build/PelicanDownSafariProbe/Pelican Down Safari Probe/Peli
   CODE_SIGNING_ALLOWED=NO 'ARCHS=arm64 x86_64' build
 ```
 
-This verifies compilation; install and enable a development build to test native messaging in Safari.
-The bundle identifiers keep their existing probe names so an update preserves local registrations
-and saved authorization. The extension version is independent of the desktop release version.
+This verifies compilation; the macOS packaging script builds and signs this containing app for the
+selected architecture alongside Pelican Down. The packaged bundle identifiers are
+`io.github.myominnoo.pelican-down.safari` and
+`io.github.myominnoo.pelican-down.safari.extension`. Switching from the earlier local probe build
+requires entering the authorization token again. The extension version is independent of the
+desktop release version.
 
 ## Behavior compared with Chrome
 
@@ -92,8 +93,9 @@ Safari's permissions, native messaging, application launch and actual downloads.
 
 Before distribution, test those flows in Safari on both Mac architectures, including a signed-in
 site, a selected-link batch, an embedded player, a single-page video site, and app start/stop.
-The current desktop release packaging does not include or sign this separate Safari app. A stable
-bundle identity, developer signing configuration and Safari distribution packaging remain release work.
+The release packaging includes and signs both apps in the macOS disk image. For notarized
+distribution, provide a Developer ID signing identity and the Apple notarization credentials
+documented in `packaging/macos/package.sh`.
 
 ## Review results
 
